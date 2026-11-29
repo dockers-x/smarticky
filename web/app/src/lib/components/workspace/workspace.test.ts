@@ -6,7 +6,9 @@ import { notesStore } from "../../stores/notes";
 import { preferencesStore } from "../../stores/preferences";
 import EmptyState from "./EmptyState.svelte";
 import MobileNav from "./MobileNav.svelte";
+import ModeBar from "./ModeBar.svelte";
 import NoteCard from "./NoteCard.svelte";
+import PageDirectory from "./PageDirectory.svelte";
 
 vi.mock("svelte", async () => vi.importActual<typeof import("svelte")>(
   new URL("../../../../node_modules/svelte/src/index-client.js", import.meta.url).pathname,
@@ -46,6 +48,7 @@ const note: Note = {
 };
 
 beforeEach(async () => {
+  preferencesStore.setWorkspaceMode("classic");
   preferencesStore.setLanguage("en");
   preferencesStore.setTimeZone("UTC");
   await notesStore.setFilter("all");
@@ -53,9 +56,50 @@ beforeEach(async () => {
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  vi.unstubAllGlobals();
 });
 
 describe("workspace navigation and cards", () => {
+  it("switches modes with the keyboard, retains the note and restores the preference", () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    notesStore.select(note);
+    const bar = renderComponent(ModeBar, { onSelect: preferencesStore.setWorkspaceMode });
+    const buttons = bar.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    expect(buttons).toHaveLength(4);
+    buttons[0].focus();
+    buttons[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    flushSync();
+    expect(document.activeElement).toBe(buttons[1]);
+    expect(buttons[1].getAttribute("aria-checked")).toBe("true");
+    expect(buttons[0].tabIndex).toBe(-1);
+    expect(get(notesStore).selected?.id).toBe(note.id);
+    preferencesStore.hydrate();
+    expect(get(preferencesStore).workspaceMode).toBe("keep");
+    localStorage.setItem("smarticky-workspace-mode", "unknown");
+    preferencesStore.hydrate();
+    expect(get(preferencesStore).workspaceMode).toBe("classic");
+  });
+
+  it("sorts the page directory without changing source order or showing redacted content", () => {
+    const locked = { ...note, id: "locked", title: "Zebra", content: "secret", content_redacted: true, updated_at: "2026-11-20T12:00:00Z" };
+    const notes = [locked, note];
+    const directory = renderComponent(PageDirectory, { notes, folders: new Map(), selectedIDs: [], onToggle: vi.fn(), search: "secret" });
+    const results = () => Array.from(directory.querySelectorAll<HTMLElement>("[data-note-id]"), (row) => row.dataset.noteId);
+    expect(results()).toEqual(["locked", note.id]);
+    const sort = directory.querySelector<HTMLButtonElement>("th button")!;
+    sort.click();
+    flushSync();
+    expect(results()).toEqual([note.id, "locked"]);
+    expect(directory.querySelector("th")?.getAttribute("aria-sort")).toBe("ascending");
+    expect(directory.textContent).toContain("Note locked");
+    expect(directory.textContent).not.toContain("secret");
+    expect(notes[0]).toBe(locked);
+  });
+
   it("keeps five primary mobile destinations visible", () => {
     const element = renderComponent(MobileNav, {});
     const buttons = element.querySelectorAll(".mobile-nav__row > button");

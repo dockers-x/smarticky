@@ -63,6 +63,25 @@ describe("notesStore.create", () => {
     apiFetchMock.mockReset();
   });
 
+  it("saves a board capture to the original folder while the user navigates elsewhere", async () => {
+    const store = createNotesStore();
+    let finishPost!: (created: Note) => void;
+    apiFetchMock.mockImplementation((_path: string, init?: RequestInit) => init?.method === "POST"
+      ? new Promise<Note>((resolve) => { finishPost = resolve; })
+      : Promise.resolve([]));
+    await store.setFolder("field-notes");
+    const saving = store.capture("First line\nFull body", "green");
+    expect(apiFetchMock).toHaveBeenCalledWith("/notes", {
+      method: "POST", body: JSON.stringify({ title: "First line", content: "First line\nFull body", color: "green", folder_id: "field-notes" }),
+    });
+    await store.setFolder("writing");
+    store.select(note("open-page"));
+    finishPost(note("captured"));
+    await saving;
+    expect(get(store).folderID).toBe("writing");
+    expect(get(store).selected?.id).toBe("open-page");
+  });
+
   it("does not restore the created note after later navigation", async () => {
     const created = note("new-note");
     let finishInitialLoads: (notes: Note[]) => void = () => {};

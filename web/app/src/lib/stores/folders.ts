@@ -36,6 +36,18 @@ export interface FolderOption {
 
 const defaultSettings: FolderSettings = { max_depth: 3 };
 
+export function buildFolderPath(folder: Folder, foldersByID: Map<string, Folder>): Folder[] {
+  const path: Folder[] = [];
+  const visited = new Set<string>();
+  let current: Folder | undefined = folder;
+  while (current && !visited.has(current.id)) {
+    path.unshift(current);
+    visited.add(current.id);
+    current = current.parent_id ? foldersByID.get(current.parent_id) : undefined;
+  }
+  return path;
+}
+
 export function buildFolderTree(folders: Folder[]): FolderTreeItem[] {
   const childrenByParent = new Map<string, Folder[]>();
   const roots: Folder[] = [];

@@ -2,16 +2,43 @@ import { get, writable } from "svelte/store";
 
 export type Language = "zh" | "en";
 export type Theme = "light" | "dark";
+export const workspaceModes = ["classic", "keep", "notion", "onenote"] as const;
+export type WorkspaceMode = (typeof workspaceModes)[number];
 
 interface PreferencesState {
   language: Language;
   sidebarCompact: boolean;
   theme: Theme;
+  workspaceMode: WorkspaceMode;
   timeZone: string;
 }
 
 const messages = {
   zh: {
+    workspaceMode: "工作模式",
+    classicMode: "经典分栏",
+    keepMode: "Google Keep 便签墙",
+    notionMode: "Notion 页面",
+    onenoteMode: "OneNote 笔记本",
+    quickCapture: "快速记一条…",
+    addToBoard: "存为便签",
+    otherNotes: "其他便签",
+    paperColor: "便签颜色",
+    paperDefault: "原纸",
+    paperYellow: "淡黄",
+    paperGreen: "薄荷绿",
+    paperBlue: "雾蓝",
+    paperPink: "浅粉",
+    paperPurple: "丁香紫",
+    pageName: "页面名称",
+    pages: "页面",
+    newPage: "新建页面",
+    lastEdited: "最近编辑",
+    notebook: "笔记本",
+    sections: "分区",
+    notebookPages: "本册首页",
+    newNotebook: "新建笔记本",
+    newSection: "新建分区",
     add: "添加",
     addAttachment: "添加附件",
     addTag: "添加标签",
@@ -523,6 +550,30 @@ const messages = {
     yesterday: "昨天",
   },
   en: {
+    workspaceMode: "Workspace mode",
+    classicMode: "Classic workspace",
+    keepMode: "Google Keep board",
+    notionMode: "Notion pages",
+    onenoteMode: "OneNote notebooks",
+    quickCapture: "Take a quick note…",
+    addToBoard: "Add to board",
+    otherNotes: "Other notes",
+    paperColor: "Note color",
+    paperDefault: "Plain paper",
+    paperYellow: "Butter yellow",
+    paperGreen: "Mint green",
+    paperBlue: "Mist blue",
+    paperPink: "Soft pink",
+    paperPurple: "Lilac",
+    pageName: "Page name",
+    pages: "Pages",
+    newPage: "New page",
+    lastEdited: "Last edited",
+    notebook: "Notebook",
+    sections: "Sections",
+    notebookPages: "Notebook pages",
+    newNotebook: "New notebook",
+    newSection: "New section",
     add: "Add",
     addAttachment: "Add attachment",
     addTag: "Add tag",
@@ -1107,6 +1158,11 @@ function storedSidebarCompact(): boolean {
   return false;
 }
 
+function storedWorkspaceMode(): WorkspaceMode {
+  const value = typeof localStorage !== "undefined" && localStorage.getItem("smarticky-workspace-mode");
+  return workspaceModes.find((mode) => mode === value) ?? "classic";
+}
+
 function applyPreferences(state: PreferencesState): void {
   if (typeof document === "undefined") return;
   document.documentElement.lang = state.language === "zh" ? "zh-CN" : "en";
@@ -1121,6 +1177,7 @@ function createPreferencesStore() {
     language: storedLanguage(),
     sidebarCompact: storedSidebarCompact(),
     theme: storedTheme(),
+    workspaceMode: storedWorkspaceMode(),
     timeZone: browserTimeZone(),
   };
   const { subscribe, set, update } = writable<PreferencesState>(initial);
@@ -1131,6 +1188,7 @@ function createPreferencesStore() {
       localStorage.setItem("language", next.language);
       localStorage.setItem("sidebar-compact", String(next.sidebarCompact));
       localStorage.setItem("theme", next.theme);
+      localStorage.setItem("smarticky-workspace-mode", next.workspaceMode);
     }
     applyPreferences(next);
     return next;
@@ -1144,12 +1202,16 @@ function createPreferencesStore() {
           language: storedLanguage(),
           sidebarCompact: storedSidebarCompact(),
           theme: storedTheme(),
+          workspaceMode: storedWorkspaceMode(),
           timeZone: browserTimeZone(),
         }),
       );
     },
     setLanguage(language: Language) {
       update((state) => commit({ ...state, language }));
+    },
+    setWorkspaceMode(workspaceMode: WorkspaceMode) {
+      update((state) => commit({ ...state, workspaceMode }));
     },
     toggleLanguage() {
       update((state) =>

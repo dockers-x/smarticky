@@ -98,8 +98,7 @@
 >
   <div class="sidebar__brand-row">
     <div class="sidebar__brand">
-      <img class="sidebar__brand-icon" src="/static/img/logo.png" alt="" width="24" height="24" />
-      <span class="sidebar__label">Smarticky</span>
+      <span class="sidebar__label">{$preferencesStore.language === "zh" ? "资料库" : "Library"}</span>
     </div>
     <button
       class="sidebar__collapse"
@@ -120,7 +119,7 @@
     </button>
   </div>
 
-  {#if $preferencesStore.sidebarCompact || $notesStore.workspaceView === "index"}
+  {#if $preferencesStore.sidebarCompact || $notesStore.workspaceView === "index" || ($preferencesStore.workspaceMode === "notion" && $notesStore.selected)}
   <button
     class="sidebar__search"
     type="button"
@@ -360,7 +359,6 @@
 </aside>
 
 <style>
-  .sidebar__brand-icon { flex: none; object-fit: contain; border-radius: 5px; }
   .sidebar__brand { display: inline-flex; align-items: center; gap: 8px; }
 
   .sidebar {

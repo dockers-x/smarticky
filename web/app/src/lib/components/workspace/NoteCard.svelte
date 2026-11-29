@@ -1,12 +1,15 @@
 <script lang="ts">
   import { Star, Trash2 } from "@lucide/svelte";
   import type { Note } from "../../api/types";
+  import { notify } from "../../stores/dialogs";
   import { notesStore } from "../../stores/notes";
-  import { preferencesStore, t } from "../../stores/preferences";
+  import { preferencesStore, t, type WorkspaceMode } from "../../stores/preferences";
+  import PaperColor from "./PaperColor.svelte";
   import { noteDates } from "./noteDates";
-  import { notePreview, matchExcerpt } from "./notePreview";
+  import { notePreview, matchExcerpt, previewLocked } from "./notePreview";
 
   export let note: Note;
+  export let mode: WorkspaceMode = "classic";
   export let search = "";
   export let active = false;
   export let selected = false;
@@ -23,7 +26,7 @@
     locked: t("noteLocked", $preferencesStore.language),
   }, search);
   $: titleMatch = matchExcerpt(noteTitle, search);
-  $: previewMatch = matchExcerpt(preview, note.content_redacted ? "" : search);
+  $: previewMatch = matchExcerpt(preview, previewLocked(note) ? "" : search);
   $: noteTitle = note.title || t("untitled", $preferencesStore.language);
   $: selectionLabel = `${$preferencesStore.language === "zh" ? "选择笔记" : "Select note"}: ${noteTitle}`;
   $: starLabel = note.is_starred
@@ -52,6 +55,16 @@
       pending = false;
     }
   }
+
+  async function changeColor(color: string) {
+    await runAction(async (target) => {
+      try {
+        await notesStore.updateNote(target.id, { color });
+      } catch {
+        notify(t("saveError", $preferencesStore.language), "error");
+      }
+    });
+  }
 </script>
 
 <article
@@ -59,6 +72,9 @@
   class:selected
   class:selection-mode={selectionMode}
   class="note-card"
+  class:paper={mode === "keep"}
+  class:page-tab={mode === "onenote"}
+  data-paper={mode === "keep" ? note.color : undefined}
   data-note-id={note.id}
   aria-label={noteTitle}
   aria-busy={pending}
@@ -68,6 +84,7 @@
   <div class="note-card__top">
     <button
       class="note-card__body"
+      data-open-note
       type="button"
       aria-label={selectionMode ? selectionLabel : noteTitle}
       aria-describedby={`note-preview-${note.id}`}
@@ -102,6 +119,9 @@
       </span>
     {/if}
     <div class="note-card__actions">
+      {#if mode === "keep" && !note.is_deleted}
+        <PaperColor name={noteTitle} value={note.color} disabled={pending} onChange={changeColor} />
+      {/if}
       <button
         class="note-card__star"
         type="button"
@@ -137,6 +157,30 @@
 </article>
 
 <style>
+  .note-card.paper {
+    align-content: space-between;
+    min-height: 156px;
+    gap: 12px;
+    padding: 16px 12px 8px 16px;
+    border-color: var(--color-divider);
+    border-radius: 12px;
+    background: var(--paper-fill, var(--color-card));
+    box-shadow: var(--shadow-paper);
+  }
+  .note-card.paper:is(.active, .selected) { border-color: var(--color-focus); box-shadow: inset 0 0 0 1px var(--color-focus); }
+  .paper .note-card__title { margin: 0; font-size: 16px; line-height: 1.4; -webkit-line-clamp: 2; line-clamp: 2; }
+  .paper .note-card__preview { margin-top: 6px; font-size: 14px; line-height: 1.55; -webkit-line-clamp: 4; line-clamp: 4; color: var(--color-text-secondary); }
+  .paper .note-card__meta { flex-wrap: wrap; }
+  .note-card.page-tab { min-height: 58px; border-radius: 0; border-bottom-color: var(--color-divider); }
+  .note-card.page-tab.active { background: var(--section-wash); box-shadow: inset 3px 0 var(--section-ink); }
+  @media (min-width: 360px) and (max-width: 600px) {
+    .note-card.paper { padding: 12px 8px 5px; gap: 6px; }
+    .paper .note-card__top { display: block; }
+    .paper .note-card__body { width: 100%; }
+    .paper .note-card__title { padding-inline-end: 30px; }
+    .paper .note-card__check { position: absolute; inset: 5px 0 auto auto; }
+    .paper .note-card__meta { gap: 2px; }
+  }
   .note-card {
     padding: 12px 10px 8px;
   }

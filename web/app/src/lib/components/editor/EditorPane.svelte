@@ -10,13 +10,17 @@
     FileCode,
     FilePenLine,
     Focus,
+    Heading2,
     Image as ImageIcon,
     Info,
     LockKeyhole,
+    List,
     Network,
     PencilRuler,
     Plus,
+    Pilcrow,
     Puzzle,
+    Quote,
     RotateCcw,
     RotateCw,
     Shield,
@@ -76,6 +80,16 @@
   export let createNote: () => Promise<void>;
   export let onFinish: (id: string) => void;
 
+  const blockTypes = [
+    { type: "paragraph", icon: Pilcrow, zh: "正文", en: "Paragraph" },
+    { type: "heading", icon: Heading2, zh: "二级标题", en: "Heading 2" },
+    { type: "list", icon: List, zh: "项目列表", en: "Bulleted list" },
+    { type: "quote", icon: Quote, zh: "引用", en: "Quote" },
+  ] as const;
+  $: insertLabel = $preferencesStore.workspaceMode === "notion" && !sourceMode
+    ? $preferencesStore.language === "zh" ? "内容块与插入" : "Blocks and inserts"
+    : $preferencesStore.language === "zh" ? "插入图片或图表" : "Insert image or diagram";
+
   type DraftSession = {
     noteID: string;
     protectionMode: Note["protection_mode"];
@@ -105,7 +119,7 @@
   let finishing = false;
   let imageBusy = false;
   let sourceMode = false;
-  let focusMode = false;
+  export let focusMode = false;
   let focusBodyFor = "";
   let toolDialogOpen = false;
   let detailsOpen = false;
@@ -231,8 +245,9 @@
       });
     }
     activeNoteID = nextNote?.id ?? "";
-    focusMode = Boolean(nextNote && nextNote.id === $notesStore.newNoteID);
-    focusBodyFor = focusMode ? activeNoteID : "";
+    const isNewNote = Boolean(nextNote && nextNote.id === $notesStore.newNoteID);
+    focusMode = isNewNote && $preferencesStore.workspaceMode === "classic";
+    focusBodyFor = isNewNote ? activeNoteID : "";
     toolDialogOpen = false;
     draftSession = nextNote
       ? retainedDrafts.get(nextNote.id) ?? createDraftSession(nextNote)
@@ -387,14 +402,14 @@
     return flushDraft(false);
   }
 
-  async function flushDraft(captureLiveEditor = true): Promise<boolean> {
+  export async function flushDraft(captureLiveEditor = true): Promise<boolean> {
     if (captureLiveEditor) captureCurrentEditor();
     clearTimer(draftTimer);
     draftTimer = null;
     return draftSession ? draftSession.draft.flush() : true;
   }
 
-  async function finishEditing(): Promise<void> {
+  export async function finishEditing(): Promise<void> {
     if (finishing) return;
     finishing = true;
     const session = draftSession;
@@ -1074,6 +1089,9 @@
   class:showing-details={detailsOpen && !focusMode}
   class:has-note={Boolean(note)}
   class="editor-pane"
+  class:notion-page={$preferencesStore.workspaceMode === "notion"}
+  class:notebook-page={$preferencesStore.workspaceMode === "onenote"}
+  data-paper={$preferencesStore.workspaceMode === "keep" ? note?.color : undefined}
   aria-label={t("editor", $preferencesStore.language)}
 >
   {#if note}
@@ -1081,6 +1099,7 @@
       <div class="editor-header__context">
         <button
           class:focus-back={focusMode}
+          class:mode-back={$preferencesStore.workspaceMode === "notion" || $preferencesStore.workspaceMode === "keep"}
           class="editor-mobile-back"
           type="button"
           aria-label={t("backToNotes", $preferencesStore.language)}
@@ -1088,7 +1107,7 @@
           on:click={() => void finishEditing()}
         >
           <ChevronLeft aria-hidden="true" size={20} strokeWidth={1.8} />
-          {#if focusMode}<span>{t("backToNotes", $preferencesStore.language)}</span>{/if}
+          {#if focusMode}<span>{t("backToNotes", $preferencesStore.language)}</span>{:else if $preferencesStore.workspaceMode === "notion"}<span>{t("pages", $preferencesStore.language)}</span>{/if}
         </button>
         <div class="editor-save-feedback" role="status" aria-live="polite" aria-atomic="true">
           {#if saveStatus === "error"}
@@ -1136,8 +1155,8 @@
             bind:this={diagramMenuTrigger}
             class="editor-icon-button"
             type="button"
-            title={$preferencesStore.language === "zh" ? "插入图片或图表" : "Insert image or diagram"}
-            aria-label={$preferencesStore.language === "zh" ? "插入图片或图表" : "Insert image or diagram"}
+            title={insertLabel}
+            aria-label={insertLabel}
             aria-haspopup="menu"
             aria-controls={`editor-insert-${note.id}`}
             aria-expanded={diagramMenuOpen}
@@ -1158,6 +1177,18 @@
               use:editorPopover={{ close: closeDiagramMenu, trigger: diagramMenuTrigger }}
             >
               {#if diagramMenuView === "root"}
+                {#if $preferencesStore.workspaceMode === "notion" && !sourceMode}
+                  <p class="editor-popover-title">{$preferencesStore.language === "zh" ? "转换当前内容块" : "Turn block into"}</p>
+                  {#each blockTypes as block}
+                    <button class="editor-popover-row" type="button" role="menuitem" on:click={() => {
+                      closeDiagramMenu();
+                      markdownEditor?.formatBlock(block.type);
+                    }}>
+                      <svelte:component this={block.icon} size={17} strokeWidth={1.7} aria-hidden="true" />
+                      {block[$preferencesStore.language]}
+                    </button>
+                  {/each}
+                {/if}
                 <p class="editor-popover-title">
                   {$preferencesStore.language === "zh" ? "插入" : "Insert"}
                 </p>
@@ -1712,7 +1743,7 @@
       {#if $notesStore.workspaceView === "notes" && $notesStore.filter !== "trash"}
         <button type="button" class="editor-empty-create" on:click={createNote} disabled={creatingNote}>
           <FilePenLine size={18} strokeWidth={1.7} aria-hidden="true" />
-          {t("newNote", $preferencesStore.language)}
+          {t($preferencesStore.workspaceMode === "onenote" ? "newPage" : "newNote", $preferencesStore.language)}
         </button>
       {/if}
       <p class="editor-empty-text">{t("selectNoteToRead", $preferencesStore.language)}</p>
@@ -1725,6 +1756,23 @@
     grid-template-rows: auto minmax(0, 1fr);
   }
   .focus-mode .editor-meta-bar { display: none; }
+  [data-paper] .editor-surface { background: var(--paper-fill, var(--color-card)); }
+  .notion-page .editor-title-input { font-size: clamp(30px, 4vw, 46px); letter-spacing: -.04em; }
+  .notebook-page .editor-title-input {
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--section-ink);
+    border-radius: 0;
+  }
+  .editor-mobile-back.mode-back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: auto;
+    min-width: 36px;
+    padding-inline: 5px;
+    font-size: 13px;
+  }
   .focus-mode .editor-mobile-back.focus-back {
     display: inline-flex;
     align-items: center;

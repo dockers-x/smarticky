@@ -36,6 +36,7 @@ function mockEditor(noteID: string, readMarkdown: () => string) {
     noteID,
     getMarkdown: vi.fn(readMarkdown),
     insertMarkdown: vi.fn(),
+    formatBlock: vi.fn(),
     focus: vi.fn(),
   } satisfies MarkdownEditorHandle;
 }

@@ -67,6 +67,13 @@
   --color-danger: var(--sm-error);
   --color-chrome: color-mix(in srgb, var(--color-page) 88%, transparent);
   --color-chrome-raised: color-mix(in srgb, var(--color-card) 94%, transparent);
+  --paper-yellow: #fbefbf;
+  --paper-green: #deeddf;
+  --paper-blue: #dfeaf1;
+  --paper-pink: #f6e0df;
+  --paper-purple: #ebe2f2;
+  --section-ink: #644883;
+  --section-wash: #efe9f4;
   --color-focus: color-mix(in srgb, var(--color-ink-accent) 72%, var(--color-brand));
   --radius-card: 12px;
   --radius-control: 9px;
@@ -101,6 +108,13 @@
   --sm-graph-teal: #73bdb2;
   --sm-graph-blue: #86b2e0;
   --sm-bg-page: #191816;
+  --paper-yellow: #3d3626;
+  --paper-green: #26392f;
+  --paper-blue: #283640;
+  --paper-pink: #402e31;
+  --paper-purple: #37303f;
+  --section-ink: #d2b6ea;
+  --section-wash: #342b3c;
   --sm-bg-card: #22201d;
   --sm-bg-subtle: #29261f;
   --sm-bg-muted: #161512;
@@ -133,3 +147,9 @@
   --color-backdrop: rgb(20 20 18 / 54%);
   color-scheme: dark;
 }
+
+[data-paper="yellow"] { --paper-fill: var(--paper-yellow); }
+[data-paper="green"] { --paper-fill: var(--paper-green); }
+[data-paper="blue"] { --paper-fill: var(--paper-blue); }
+[data-paper="pink"] { --paper-fill: var(--paper-pink); }
+[data-paper="purple"] { --paper-fill: var(--paper-purple); }

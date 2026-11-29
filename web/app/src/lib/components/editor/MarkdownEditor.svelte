@@ -7,14 +7,19 @@
   import { latex } from "@milkdown/crepe/feature/latex";
   import { linkTooltip } from "@milkdown/crepe/feature/link-tooltip";
   import { listItem } from "@milkdown/crepe/feature/list-item";
+  import { listItemBlockView } from "@milkdown/kit/component/list-item-block";
   import { placeholder } from "@milkdown/crepe/feature/placeholder";
   import { table } from "@milkdown/crepe/feature/table";
   import { toolbar } from "@milkdown/crepe/feature/toolbar";
   import { oneDark } from "@codemirror/theme-one-dark";
   import { commandsCtx, editorViewCtx } from "@milkdown/kit/core";
+  import { lift } from "@milkdown/kit/prose/commands";
   import type { Node as ProseNode } from "@milkdown/kit/prose/model";
-  import { clearTextInCurrentBlockCommand } from "@milkdown/kit/preset/commonmark";
-  import { forceUpdate, insert, replaceAll } from "@milkdown/kit/utils";
+  import {
+    clearTextInCurrentBlockCommand, liftListItemCommand, listItemSchema, turnIntoTextCommand,
+    wrapInBlockquoteCommand, wrapInBulletListCommand, wrapInHeadingCommand,
+  } from "@milkdown/kit/preset/commonmark";
+  import { $view as createNodeView, forceUpdate, insert, replaceAll } from "@milkdown/kit/utils";
   import { onDestroy, onMount, tick } from "svelte";
   import type { UUID } from "../../api/types";
   import type { MarkdownEditorHandle } from "../../editor/markdown";
@@ -85,6 +90,28 @@
       if (!crepe) return;
       crepe.editor.action(insert(markdown, inline));
       focusEditor();
+    },
+    formatBlock(type) {
+      if (!crepe) return;
+      crepe.editor.action((ctx) => {
+        const commands = ctx.get(commandsCtx);
+        const view = ctx.get(editorViewCtx);
+        view.focus();
+        // Lift just the selected block out of its old list or quote before converting it.
+        while (view.state.selection.$from.depth > 1) {
+          const parent = view.state.selection.$from.node(-1).type.name;
+          if (parent === "list_item" && commands.call(liftListItemCommand.key)) continue;
+          if (parent === "blockquote" && lift(view.state, view.dispatch)) continue;
+          break;
+        }
+        if (type === "heading") commands.call(wrapInHeadingCommand.key, 2);
+        else {
+          commands.call(turnIntoTextCommand.key);
+          if (type === "list") commands.call(wrapInBulletListCommand.key);
+          if (type === "quote") commands.call(wrapInBlockquoteCommand.key);
+        }
+        view.focus();
+      });
     },
     focus(): void {
       focusEditor();
@@ -235,6 +262,21 @@
       .addFeature(table)
       .addFeature(latex);
 
+    // Crepe mounts each li inside a div. Keep one accessible list item at the list boundary.
+    crepe.editor.use(createNodeView(listItemSchema.node, () => {
+      const renderItem = listItemBlockView.view;
+      return (...args) => {
+        const item = renderItem(...args);
+        if (item.dom instanceof HTMLElement) {
+          const inner = item.dom.querySelector(":scope > li");
+          if (inner) {
+            item.dom.setAttribute("role", "listitem");
+            inner.setAttribute("role", "presentation");
+          }
+        }
+        return item;
+      };
+    }));
     crepe.editor.use(createCodeGroupEditorPlugin(() => codeGroups, replaceLocalCodeGroupSource));
     crepe.editor.use(createEditorTocPlugin());
 

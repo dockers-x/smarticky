@@ -9,16 +9,25 @@
   import { authStore } from "../../stores/auth";
   import { foldersStore } from "../../stores/folders";
   import { notesStore } from "../../stores/notes";
-  import { preferencesStore, t } from "../../stores/preferences";
+  import { preferencesStore, t, type WorkspaceMode } from "../../stores/preferences";
   import { whiteboardStore } from "../../stores/whiteboard";
   import FolderBrowserPane from "./FolderBrowserPane.svelte";
   import IndexView from "./IndexView.svelte";
+  import KeepCapture from "./KeepCapture.svelte";
+  import ModeBar from "./ModeBar.svelte";
   import MobileNav from "./MobileNav.svelte";
+  import NotebookSections from "./NotebookSections.svelte";
   import NoteList from "./NoteList.svelte";
   import Sidebar from "./Sidebar.svelte";
   import TagBrowserPane from "./TagBrowserPane.svelte";
 
   let creatingNote = false;
+  let captureText = "";
+  let captureColor = "yellow";
+  let capturing = false;
+  let captureError = false;
+  let editor: EditorPane;
+  let focusMode = false;
   let settingsOpen = false;
   let folderBrowserMode: "browse" | "move" | "create" = "browse";
   let selectedNoteIDs: string[] = [];
@@ -85,6 +94,41 @@
       notify(t("noteCreateFailed", $preferencesStore.language), "error");
     } finally {
       creatingNote = false;
+    }
+  }
+
+  async function captureNote(): Promise<void> {
+    if (capturing || !captureText.trim()) return;
+    capturing = true;
+    captureError = false;
+    try {
+      await notesStore.capture(captureText, captureColor);
+      captureText = "";
+      await foldersStore.load();
+    } catch {
+      captureError = true;
+    } finally {
+      capturing = false;
+    }
+  }
+
+  function selectMode(mode: WorkspaceMode) {
+    if ($notesStore.workspaceView === "index") void notesStore.setWorkspaceView("notes");
+    if (mode === $preferencesStore.workspaceMode) return;
+    focusMode = false;
+    preferencesStore.setWorkspaceMode(mode);
+  }
+
+  async function selectNotebook(id: string | null) {
+    if ($notesStore.selected && !(await editor.flushDraft())) {
+      notify(t("saveError", $preferencesStore.language), "error");
+      return;
+    }
+    foldersStore.select(id);
+    await notesStore.setFolder(id);
+    if (viewportWidth > 960 && $preferencesStore.workspaceMode === "onenote" && $notesStore.workspaceView === "notes" &&
+      $notesStore.folderID === id && !$notesStore.selected && !$notesStore.loading && !$notesStore.error && $notesStore.notes[0]) {
+      notesStore.select($notesStore.notes[0]);
     }
   }
 
@@ -181,14 +225,17 @@
     ) return;
     const card = Array.from(document.querySelectorAll<HTMLElement>("[data-note-id]"))
       .find((element) => element.dataset.noteId === noteID);
-    const target = card?.querySelector<HTMLButtonElement>(".note-card__body") ??
+    const target = card?.querySelector<HTMLButtonElement>("[data-open-note]") ??
       document.querySelector<HTMLButtonElement>(".note-list-titlebar__new");
     target?.focus({ preventScroll: true });
   }
 
   async function focusSearch(): Promise<void> {
     if ($notesStore.workspaceView !== "notes") await notesStore.setWorkspaceView("notes");
-    if (viewportWidth <= 960) notesStore.clearSelection();
+    if ($notesStore.selected && (viewportWidth <= 960 || $preferencesStore.workspaceMode === "notion" || focusMode)) {
+      await editor.finishEditing();
+      if ($notesStore.selected) return;
+    }
     await tick();
     const input = document.querySelector<HTMLInputElement>("#note-search");
     input?.focus();
@@ -212,10 +259,16 @@
 
 <svelte:window on:keydown={handleSearchShortcut} />
 
+<div class="workspace-frame">
+<ModeBar onSelect={selectMode} />
+{#if $preferencesStore.workspaceMode === "onenote" && $notesStore.workspaceView === "notes" && !focusMode && (viewportWidth > 960 || !$notesStore.selected)}
+  <NotebookSections onSelect={selectNotebook} />
+{/if}
 <main
   class:index-open={$notesStore.workspaceView === "index"}
   class:resizing-list={resizingList}
   class="workspace"
+  data-mode={$preferencesStore.workspaceMode}
   aria-label="Smarticky workspace"
   style:--note-list-width={`${noteListWidth}px`}
   style:grid-template-columns={viewportWidth <= 960 ? "minmax(0, 1fr)" : undefined}
@@ -240,7 +293,10 @@
   {#if $notesStore.workspaceView === "index"}
     <IndexView />
   {:else}
-    <NoteList {creatingNote} {createNote} bind:selectedNoteIDs onOpenFolderBrowser={openFolderBrowser} />
+    <NoteList {creatingNote} {createNote} bind:selectedNoteIDs onOpenFolderBrowser={openFolderBrowser}>
+      <KeepCapture slot="capture" bind:text={captureText} bind:color={captureColor} busy={capturing} error={captureError} onSave={captureNote} />
+    </NoteList>
+    {#if $preferencesStore.workspaceMode === "classic" || $preferencesStore.workspaceMode === "onenote"}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex a11y_no_noninteractive_element_interactions -->
     <div
       class="workspace-note-list-resizer"
@@ -260,8 +316,9 @@
       on:pointercancel={finishNoteListResize}
       on:lostpointercapture={() => finishNoteListResize()}
     ></div>
+    {/if}
   {/if}
-  <EditorPane {creatingNote} {createNote} note={$notesStore.selected} onFinish={restoreNoteFocus} />
+  <EditorPane bind:this={editor} bind:focusMode {creatingNote} {createNote} note={$notesStore.selected} onFinish={restoreNoteFocus} />
   {#if $notesStore.folderBrowserOpen || $notesStore.tagBrowserOpen}
     <div
       class="workspace-browser-backdrop"
@@ -305,8 +362,37 @@
     <ToolsPanel user={$authStore.user} onClose={() => (settingsOpen = false)} />
   {/if}
 </main>
+</div>
 
 <style>
+  .workspace-frame {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: var(--app-height);
+    overflow: hidden;
+  }
+  .workspace-frame > .workspace {
+    position: static;
+    flex: 1 1 auto;
+    height: auto;
+  }
+  @media (min-width: 961px) {
+    .workspace:not(.index-open):is([data-mode="keep"], [data-mode="notion"]):not(:has(:global(.focus-mode))) {
+      --nav-width: 224px;
+      grid-template-columns: var(--nav-width) minmax(0, 1fr);
+    }
+    .workspace:not(.index-open):is([data-mode="keep"], [data-mode="notion"]):has(:global(.sidebar.compact)) {
+      --nav-width: 56px;
+    }
+    .workspace:not(.index-open)[data-mode="keep"]:has(:global(.editor-pane.has-note)):not(:has(:global(.focus-mode))) {
+      grid-template-columns: var(--nav-width) minmax(290px, .9fr) minmax(370px, 1fr);
+    }
+    .workspace:not(.index-open):is([data-mode="keep"], [data-mode="notion"]) :global(.editor-pane:not(.has-note)),
+    .workspace:not(.index-open)[data-mode="notion"]:has(:global(.editor-pane.has-note)) :global(.note-list-pane) {
+      display: none;
+    }
+  }
   .workspace-browser-backdrop {
     background: var(--color-backdrop);
   }

@@ -263,11 +263,26 @@ export function createNotesStore() {
     await Promise.all([load(list), loadCalendarNotes(calendar)]);
   }
 
+  function postNote(folderID: string | null, title: string, content = "", color = "") {
+    return apiFetch<Note>("/notes", {
+      method: "POST",
+      body: JSON.stringify({ title, content, color, folder_id: folderID }),
+    });
+  }
+
   return {
     subscribe,
     load,
     loadCalendarNotes,
     loadNotesAndCalendar,
+    async capture(content: string, color: string) {
+      const state = get({ subscribe });
+      const folderID = resolveNewNoteFolderID(state.filter, state.folderID);
+      const firstLine = content.trim().split(/\r?\n/, 1)[0];
+      if (!firstLine) return;
+      await postNote(folderID, Array.from(firstLine).slice(0, 80).join(""), content, color);
+      await loadNotesAndCalendar();
+    },
     async create(folderID?: string | null) {
       const state = get({ subscribe });
       const context = resolveNewNoteContext(
@@ -275,15 +290,7 @@ export function createNotesStore() {
         state.folderID,
         folderID,
       );
-      const note = await apiFetch<Note>("/notes", {
-        method: "POST",
-        body: JSON.stringify({
-          title: t("untitled"),
-          content: "",
-          color: "",
-          folder_id: context.requestFolderID,
-        }),
-      });
+      const note = await postNote(context.requestFolderID, t("untitled"));
       update((state) => ({
         ...state,
         workspaceView: "notes",

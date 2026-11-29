@@ -460,26 +460,25 @@
           on:dragleave={clearDragTarget}
           on:drop={(event) => void handleDropOnFolder(event, row.folder.id)}
         >
+          {#if row.hasChildren}
           <button
             class="folder-browser-row__chevron"
             type="button"
-            aria-label={row.hasChildren
-              ? `${$foldersStore.expandedFolderIDs.includes(row.folder.id)
+            aria-label={`${$foldersStore.expandedFolderIDs.includes(row.folder.id)
                   ? t("collapseNotebookGroup", $preferencesStore.language)
-                  : t("expandNotebookGroup", $preferencesStore.language)}: ${row.folder.name}`
-              : undefined}
-            aria-expanded={row.hasChildren
-              ? $foldersStore.expandedFolderIDs.includes(row.folder.id)
-              : undefined}
-            disabled={!row.hasChildren}
+                  : t("expandNotebookGroup", $preferencesStore.language)}: ${row.folder.name}`}
+            aria-expanded={$foldersStore.expandedFolderIDs.includes(row.folder.id)}
             on:click|stopPropagation={() => foldersStore.toggleExpanded(row.folder.id)}
           >
-            {#if row.hasChildren && $foldersStore.expandedFolderIDs.includes(row.folder.id)}
+            {#if $foldersStore.expandedFolderIDs.includes(row.folder.id)}
               <ChevronDown size={15} strokeWidth={2} aria-hidden="true" />
             {:else}
               <ChevronRight size={15} strokeWidth={2} aria-hidden="true" />
             {/if}
           </button>
+          {:else}
+            <span aria-hidden="true"></span>
+          {/if}
           <button
             class="folder-browser-row__select"
             type="button"

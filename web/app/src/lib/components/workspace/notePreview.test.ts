@@ -18,6 +18,7 @@ describe("note previews", () => {
 
   it("does not expose redacted content, even if a previous body remains in memory", () => {
     expect(notePreview({ content: "Private content", content_redacted: true }, labels)).toBe("Note locked");
+    expect(notePreview({ content: "Unlocked in the editor", protection_mode: "password", content_redacted: false }, labels)).toBe("Note locked");
   });
 
   it("does not mislabel a locked page as an empty note", () => {

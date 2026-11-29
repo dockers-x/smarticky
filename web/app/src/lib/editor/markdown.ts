@@ -1,7 +1,10 @@
+export type TextBlock = "paragraph" | "heading" | "list" | "quote";
+
 export interface MarkdownEditorHandle {
   readonly noteID: string;
   getMarkdown(): string;
   insertMarkdown(markdown: string, inline?: boolean): void;
+  formatBlock(type: TextBlock): void;
   focus(): void;
 }
 

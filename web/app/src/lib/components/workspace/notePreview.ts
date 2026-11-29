@@ -1,11 +1,17 @@
 import type { Note } from "../../api/types";
 
+type PreviewProtection = Pick<Note, "content_redacted"> & Partial<Pick<Note, "protection_mode">>;
+
+export function previewLocked(note: PreviewProtection): boolean {
+  return note.content_redacted || note.protection_mode === "password" || note.protection_mode === "encrypted";
+}
+
 export function notePreview(
-  note: Pick<Note, "content" | "content_redacted">,
+  note: Pick<Note, "content"> & PreviewProtection,
   labels: { empty: string; locked: string },
   search = "",
 ): string {
-  if (note.content_redacted) return labels.locked;
+  if (previewLocked(note)) return labels.locked;
 
   const plainText = (note.content ?? "")
     .replace(/```[\s\S]*?```/g, " ")

@@ -2289,7 +2289,7 @@ body.is-resizing-panels * {
   place-items: center;
   border: 0;
   border-radius: var(--radius-control);
-  background: var(--color-brand);
+  background: var(--color-brand-strong);
   color: var(--color-on-brand);
   padding: 0;
   transition:
@@ -2298,7 +2298,7 @@ body.is-resizing-panels * {
 }
 
 .note-list-titlebar__new:hover {
-  background: var(--color-brand-hover);
+  background: color-mix(in srgb, var(--color-brand-strong) 88%, black);
 }
 
 .note-list-titlebar__new:disabled {

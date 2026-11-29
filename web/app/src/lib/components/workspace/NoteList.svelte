@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import {
     CalendarDays,
     CheckSquare,
@@ -12,9 +12,9 @@
     Trash2,
     X,
   } from "@lucide/svelte";
-  import type { Folder as FolderType, Note } from "../../api/types";
+  import type { Note } from "../../api/types";
   import { confirmDialog, notify } from "../../stores/dialogs";
-  import { foldersStore } from "../../stores/folders";
+  import { buildFolderPath, foldersStore } from "../../stores/folders";
   import { notesStore } from "../../stores/notes";
   import { preferencesStore, t } from "../../stores/preferences";
   import { tagsStore } from "../../stores/tags";
@@ -22,6 +22,7 @@
   import EmptyState from "./EmptyState.svelte";
   import NoteCalendar from "./NoteCalendar.svelte";
   import NoteCard from "./NoteCard.svelte";
+  import PageDirectory from "./PageDirectory.svelte";
 
   interface NoteGroup {
     label: string;
@@ -108,14 +109,21 @@
     return [...groups.values()];
   }
 
-  $: groupedNotes = groupByDate($notesStore.notes, $preferencesStore.language, $preferencesStore.timeZone);
+  $: mode = $preferencesStore.workspaceMode;
+  $: newLabel = t(mode === "notion" || mode === "onenote" ? "newPage" : "newNote", $preferencesStore.language);
+  $: groupedNotes = mode === "keep" ? [
+    { label: t("starred", $preferencesStore.language), notes: $notesStore.notes.filter((note) => note.is_starred) },
+    { label: t("otherNotes", $preferencesStore.language), notes: $notesStore.notes.filter((note) => !note.is_starred) },
+  ].filter((group) => group.notes.length) : mode === "classic"
+    ? groupByDate($notesStore.notes, $preferencesStore.language, $preferencesStore.timeZone)
+    : [{ label: t("pages", $preferencesStore.language), notes: $notesStore.notes }];
 
   function navigateResults(event: KeyboardEvent): void {
     if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     const target = event.target;
     if (!(target instanceof HTMLElement) || !listPane?.contains(target)) return;
     const fromSearch = target === searchInput;
-    if (!fromSearch && !target.matches(".note-card__body")) return;
+    if (!fromSearch && !target.matches("[data-open-note]")) return;
     if (event.key === "Escape" && fromSearch && $notesStore.search) {
       event.preventDefault();
       clearSearch();
@@ -123,30 +131,13 @@
     }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && !(fromSearch && event.key === "Enter")) return;
     if (!showNotes || $notesStore.loading) return;
-    const buttons = Array.from(listPane.querySelectorAll<HTMLButtonElement>(".note-card__body"));
+    const buttons = Array.from(listPane.querySelectorAll<HTMLButtonElement>("[data-open-note]"));
     if (!buttons.length) return;
     event.preventDefault();
     if (event.key === "Enter") { buttons[0].click(); return; }
     const index = fromSearch ? -1 : buttons.indexOf(target as HTMLButtonElement);
     if (event.key === "ArrowUp" && index <= 0) { searchInput.focus(); return; }
     buttons[Math.min(buttons.length - 1, index + (event.key === "ArrowDown" ? 1 : -1))].focus();
-  }
-
-  function buildFolderPath(
-    folder: FolderType,
-    foldersByID: Map<string, FolderType>,
-  ): FolderType[] {
-    const path: FolderType[] = [];
-    const visited = new Set<string>();
-    let current: FolderType | undefined = folder;
-
-    while (current && !visited.has(current.id)) {
-      path.unshift(current);
-      visited.add(current.id);
-      current = current.parent_id ? foldersByID.get(current.parent_id) : undefined;
-    }
-
-    return path;
   }
 
   function toggleSelected(noteID: string): void {
@@ -238,9 +229,14 @@
   }
 
   async function toggleNoteStar(note: Note): Promise<void> {
+    const trigger = document.activeElement;
     try {
       await notesStore.updateNote(note.id, { is_starred: !note.is_starred });
       await notesStore.loadNotesAndCalendar();
+      if (mode === "keep" && trigger?.matches(".note-card__star") && !trigger.isConnected && document.activeElement === document.body) {
+        await tick();
+        listPane?.querySelector<HTMLButtonElement>(`[data-note-id="${CSS.escape(note.id)}"] .note-card__star`)?.focus({ preventScroll: true });
+      }
     } catch {
       notify(t("updateStarFailed", $preferencesStore.language), "error");
     }
@@ -313,6 +309,9 @@
   bind:this={listPane}
   class:editor-open={Boolean($notesStore.selected)}
   class="note-list-pane"
+  class:board={mode === "keep"}
+  class:directory={mode === "notion"}
+  class:section-pages={mode === "onenote"}
   aria-label={t("noteList", $preferencesStore.language)}
 >
   <div class="note-list-titlebar">
@@ -355,14 +354,14 @@
       <button
         class="note-list-titlebar__new"
         type="button"
-        aria-label={t("newNote", $preferencesStore.language)}
+        aria-label={newLabel}
         aria-busy={creatingNote}
-        title={t("newNote", $preferencesStore.language)}
+        title={newLabel}
         disabled={creatingNote}
         on:click={() => void createNote()}
       >
         <Plus size={18} strokeWidth={2} aria-hidden="true" />
-        <span>{t("newNote", $preferencesStore.language)}</span>
+        <span>{newLabel}</span>
       </button>
     {/if}
   </div>
@@ -444,6 +443,9 @@
   {/if}
 
   <div class="note-list-content" aria-busy={$notesStore.loading}>
+  {#if mode === "keep" && $notesStore.filter === "all" && !filtered}
+    <slot name="capture" />
+  {/if}
   {#if calendarOpen}
     <section id="note-calendar-region" aria-label={t("calendarView", $preferencesStore.language)}>
       <NoteCalendar />
@@ -594,6 +596,8 @@
       onClearFilters={() => void notesStore.clearSearchFilters()}
       onCreate={() => void createNote()}
     />
+  {:else if showNotes && mode === "notion"}
+    <PageDirectory notes={$notesStore.notes} folders={folderByID} selectedIDs={selectedNoteIDs} onToggle={toggleSelected} search={$notesStore.search.trim()} />
   {:else if showNotes}
     <div class="note-card-list">
       {#each groupedNotes as group (group.label)}
@@ -602,6 +606,7 @@
           {#each group.notes as note (note.id)}
             <NoteCard
               {note}
+              {mode}
               search={$notesStore.search.trim()}
               active={$notesStore.selected?.id === note.id}
               selected={selectedNoteIDs.includes(note.id)}
@@ -620,6 +625,32 @@
 </section>
 
 <style>
+  .board, .directory {
+    padding: clamp(16px, 3vw, 40px) clamp(14px, 3vw, 48px) 8px;
+  }
+  .directory { background: var(--color-card); }
+  .board .note-list-titlebar h1, .directory .note-list-titlebar h1 {
+    font-size: clamp(23px, 2vw, 32px);
+    letter-spacing: -.035em;
+  }
+  .board .note-list-toolbar, .directory .note-list-toolbar { margin-block: 6px 12px; }
+  .board .note-group { grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+  @media (min-width: 360px) and (max-width: 600px) {
+    .board .note-group { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  }
+  .board .note-group h2 {
+    position: static;
+    grid-column: 1 / -1;
+    padding: 8px 0 0;
+    margin: 0;
+    background: transparent;
+  }
+  :is(.board, .directory) :is(#note-calendar-region, .note-list-filter-panel) { max-width: 440px; }
+  .section-pages .note-group { gap: 0; }
+  .section-pages .note-group h2 { background: var(--section-wash); color: var(--section-ink); border-radius: 5px; }
+  @media (min-width: 961px) {
+    .directory { padding-inline: max(32px, calc((100% - 1040px) / 2)); }
+  }
   .note-list-titlebar,
   .note-list-toolbar,
   .note-list-filter-summary {
