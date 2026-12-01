@@ -22,6 +22,8 @@ const (
 	FieldFolderID = "folder_notes"
 	// FieldTitle holds the string denoting the title field in the database.
 	FieldTitle = "title"
+	// FieldDailyDate holds the string denoting the daily_date field in the database.
+	FieldDailyDate = "daily_date"
 	// FieldContent holds the string denoting the content field in the database.
 	FieldContent = "content"
 	// FieldColor holds the string denoting the color field in the database.
@@ -137,6 +139,7 @@ var Columns = []string{
 	FieldUserID,
 	FieldFolderID,
 	FieldTitle,
+	FieldDailyDate,
 	FieldContent,
 	FieldColor,
 	FieldProtectionMode,
@@ -235,6 +238,11 @@ func ByFolderID(opts ...sql.OrderTermOption) OrderOption {
 // ByTitle orders the results by the title field.
 func ByTitle(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldTitle, opts...).ToFunc()
+}
+
+// ByDailyDate orders the results by the daily_date field.
+func ByDailyDate(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDailyDate, opts...).ToFunc()
 }
 
 // ByContent orders the results by the content field.

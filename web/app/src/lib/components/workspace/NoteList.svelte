@@ -33,6 +33,8 @@
   let calendarOpen = false;
   export let creatingNote: boolean;
   export let createNote: () => Promise<void>;
+  export let onOpenDailyNote: (date: string) => Promise<void>;
+  export let dailyNoteBusy = false;
   let listPane: HTMLElement;
   let searchInput: HTMLInputElement;
   let loadedResultScope = "";
@@ -448,7 +450,7 @@
   {/if}
   {#if calendarOpen}
     <section id="note-calendar-region" aria-label={t("calendarView", $preferencesStore.language)}>
-      <NoteCalendar />
+      <NoteCalendar {onOpenDailyNote} {dailyNoteBusy} />
     </section>
   {/if}
 

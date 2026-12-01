@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     CalendarDays,
+    CalendarPlus,
     ChevronLeft,
     ChevronRight,
     RotateCcw,
@@ -21,6 +22,9 @@
   } from "../../calendar/noteCalendar";
   import { notesStore } from "../../stores/notes";
   import { preferencesStore, t } from "../../stores/preferences";
+
+  export let onOpenDailyNote: (date: string) => Promise<void>;
+  export let dailyNoteBusy = false;
 
   let calendarBasis: CalendarTimeBasis = "updated";
   let visibleMonth = "";
@@ -187,6 +191,12 @@
       </button>
     {/if}
   </div>
+  <button class="note-calendar__daily" type="button" disabled={dailyNoteBusy}
+    on:click={() => void onOpenDailyNote(activeFilter?.date ?? todayKey($preferencesStore.timeZone))}>
+    <CalendarPlus size={16} strokeWidth={1.8} aria-hidden="true" />
+    {t(activeFilter ? "dailyNote" : "dailyNoteToday", $preferencesStore.language)}
+    {#if activeFilter}<time datetime={activeFilter.date}>{activeFilter.date}</time>{/if}
+  </button>
 
   {#if $notesStore.calendarError}
     <div class="note-calendar__message" role="alert">{$notesStore.calendarError}</div>
@@ -245,3 +255,21 @@
     {/each}
   </div>
 </section>
+
+<style>
+  .note-calendar__daily {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 8px;
+    min-height: 36px;
+    color: var(--color-text);
+    border: 1px solid var(--color-divider);
+    border-radius: 7px;
+    background: var(--color-surface-secondary);
+    font: inherit;
+    font-size: 13px;
+  }
+  .note-calendar__daily time { margin-inline-start: auto; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+  @media (pointer: coarse) { .note-calendar__daily { min-height: 44px; } }
+</style>

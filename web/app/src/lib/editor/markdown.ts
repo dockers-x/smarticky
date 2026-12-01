@@ -1,3 +1,5 @@
+import type { OutlineHeading } from "./outline";
+
 export type TextBlock = "paragraph" | "heading" | "list" | "quote";
 
 export interface MarkdownEditorHandle {
@@ -6,6 +8,8 @@ export interface MarkdownEditorHandle {
   insertMarkdown(markdown: string, inline?: boolean): void;
   formatBlock(type: TextBlock): void;
   focus(): void;
+  outline(): OutlineHeading[];
+  jumpToHeading(position: number): void;
 }
 
 export function captureEditorMarkdown(

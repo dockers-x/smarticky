@@ -15,6 +15,7 @@
     Info,
     LockKeyhole,
     List,
+    ListTree,
     Network,
     PencilRuler,
     Plus,
@@ -39,6 +40,7 @@
   } from "../../crypto/noteEncryption";
   import { downloadMarkdownFile } from "../../editor/exportMarkdown";
   import { captureEditorMarkdown, captureRichTextEscape, type MarkdownEditorHandle } from "../../editor/markdown";
+  import { jumpToSourceHeading, markdownOutline, type OutlineHeading } from "../../editor/outline";
   import {
     createMermaidDiagramFence,
     mermaidDiagramVariants,
@@ -63,6 +65,7 @@
   import { tagsStore } from "../../stores/tags";
   import { whiteboardStore } from "../../stores/whiteboard";
   import EditorInspector from "./EditorInspector.svelte";
+  import DocumentOutline from "./DocumentOutline.svelte";
   import {
     createEditorDraft,
     type EditorDraft,
@@ -123,6 +126,7 @@
   let focusBodyFor = "";
   let toolDialogOpen = false;
   let detailsOpen = false;
+  let outline: { noteID: string; headings: OutlineHeading[] } | null = null;
   let shareOpen = false;
   let connectionPushOpen = false;
   let protectionOpen = false;
@@ -261,6 +265,7 @@
     finishing = false;
     sourceMode = false;
     detailsOpen = false;
+    outline = null;
     shareOpen = false;
     connectionPushOpen = false;
     actionMenuOpen = false;
@@ -407,6 +412,28 @@
     clearTimer(draftTimer);
     draftTimer = null;
     return draftSession ? draftSession.draft.flush() : true;
+  }
+
+  export function focusTitle(): void {
+    titleInput?.focus({ preventScroll: true });
+  }
+
+  function openOutline(): void {
+    if (contentLocked || (!sourceMode && !markdownEditor)) return;
+    outline = {
+      noteID: activeNoteID,
+      headings: sourceMode ? markdownOutline(sourceTextarea?.value ?? draftContent) : markdownEditor?.outline() ?? [],
+    };
+  }
+
+  async function closeOutline(position?: number): Promise<void> {
+    const owner = outline?.noteID;
+    outline = null;
+    if (position === undefined) return;
+    await tick();
+    if (contentLocked || owner !== activeNoteID) return;
+    if (sourceMode && sourceTextarea) jumpToSourceHeading(sourceTextarea, position);
+    else markdownEditor?.jumpToHeading(position);
   }
 
   export async function finishEditing(): Promise<void> {
@@ -785,7 +812,7 @@
 
   function handleEditorKeydown(event: KeyboardEvent): void {
     if (event.key === "Tab") focusBodyFor = "";
-    if (!note || event.defaultPrevented || event.isComposing || event.keyCode === 229 || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+    if (!note || event.defaultPrevented || event.isComposing || event.keyCode === 229 || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
     if (event.key === "Escape" && focusMode && !actionMenuOpen && !diagramMenuOpen && !tagMenuOpen && !folderMenuOpen) {
       event.preventDefault();
       void finishEditing();
@@ -1361,6 +1388,12 @@
               </button>
               <hr class="editor-menu-divider" />
               <button class="editor-action-button" type="button" role="menuitem"
+                disabled={contentLocked || (!sourceMode && !markdownEditor)}
+                aria-haspopup="dialog" on:click={() => void runMenuAction(openOutline)}>
+                <ListTree size={16} strokeWidth={1.8} aria-hidden="true" />
+                {t("documentOutline", $preferencesStore.language)}
+              </button>
+              <button class="editor-action-button" type="button" role="menuitem"
                 disabled={note.protection_mode !== "none"}
                 on:click={() => void runMenuAction(openNoteTools)}>
                 <Puzzle size={16} strokeWidth={1.8} aria-hidden="true" />
@@ -1710,6 +1743,9 @@
         }} />
       {/if}
     </div>
+    {#if outline}
+      <DocumentOutline headings={outline.headings} onClose={(position) => void closeOutline(position)} />
+    {/if}
     {#if toolDialogOpen}
       <NoteToolsDialog noteID={note.id} onClose={() => (toolDialogOpen = false)} />
     {/if}

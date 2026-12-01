@@ -38,6 +38,8 @@ function mockEditor(noteID: string, readMarkdown: () => string) {
     insertMarkdown: vi.fn(),
     formatBlock: vi.fn(),
     focus: vi.fn(),
+    outline: vi.fn(() => []),
+    jumpToHeading: vi.fn(),
   } satisfies MarkdownEditorHandle;
 }
 

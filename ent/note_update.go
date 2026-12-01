@@ -653,6 +653,9 @@ func (_u *NoteUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.Title(); ok {
 		_spec.SetField(note.FieldTitle, field.TypeString, value)
 	}
+	if _u.mutation.DailyDateCleared() {
+		_spec.ClearField(note.FieldDailyDate, field.TypeString)
+	}
 	if value, ok := _u.mutation.Content(); ok {
 		_spec.SetField(note.FieldContent, field.TypeString, value)
 	}
@@ -1754,6 +1757,9 @@ func (_u *NoteUpdateOne) sqlSave(ctx context.Context) (_node *Note, err error) {
 	}
 	if value, ok := _u.mutation.Title(); ok {
 		_spec.SetField(note.FieldTitle, field.TypeString, value)
+	}
+	if _u.mutation.DailyDateCleared() {
+		_spec.ClearField(note.FieldDailyDate, field.TypeString)
 	}
 	if value, ok := _u.mutation.Content(); ok {
 		_spec.SetField(note.FieldContent, field.TypeString, value)

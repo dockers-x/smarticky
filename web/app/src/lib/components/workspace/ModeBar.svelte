@@ -1,8 +1,11 @@
 <script lang="ts">
-  import { Columns3, FileText, LayoutGrid, NotebookTabs } from "@lucide/svelte";
+  import { Columns3, FileText, LayoutGrid, NotebookTabs, Search } from "@lucide/svelte";
   import { preferencesStore, t, workspaceModes, type WorkspaceMode } from "../../stores/preferences";
 
   export let onSelect: (mode: WorkspaceMode) => void;
+  export let onQuickOpen: () => void = () => {};
+
+  const shortcut = typeof navigator !== "undefined" && /Mac|iPad|iPhone/.test(navigator.platform) ? "⌘K" : "Ctrl+K";
 
   const choices = {
     classic: { icon: Columns3, label: "classicMode" },
@@ -37,6 +40,12 @@
     <span class="mode-bar__current">{t(choices[$preferencesStore.workspaceMode].label, $preferencesStore.language)}</span>
   </div>
   <div class="mode-bar__controls">
+    <button class="quick-trigger" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"
+      aria-label={t("quickOpen", $preferencesStore.language)} title={`${t("quickOpen", $preferencesStore.language)} (${shortcut})`} on:click={onQuickOpen}>
+      <Search size={17} strokeWidth={1.8} aria-hidden="true" />
+      <span>{t("quickOpen", $preferencesStore.language)}</span>
+      <kbd aria-hidden="true">{shortcut}</kbd>
+    </button>
     <span class="mode-bar__label" aria-hidden="true">{t("workspaceMode", $preferencesStore.language)}</span>
     <div class="mode-switch" role="radiogroup" aria-label={t("workspaceMode", $preferencesStore.language)}>
       {#each workspaceModes as mode, index (mode)}
@@ -86,6 +95,14 @@
   }
   .mode-bar__controls { gap: 12px; flex: none; }
   .mode-bar__label { color: var(--color-text-sub); font-size: 12px; }
+  .quick-trigger {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    min-width: 40px; min-height: 36px; padding: 0 9px;
+    color: var(--color-text-secondary); background: var(--color-surface-secondary);
+    border: 1px solid var(--color-divider); border-radius: 8px;
+    font: inherit; font-size: 13px; white-space: nowrap;
+  }
+  .quick-trigger kbd { color: var(--color-text-sub); font: inherit; }
   .mode-switch {
     gap: 2px;
     padding: 2px;
@@ -114,14 +131,19 @@
   @media (hover: hover) and (pointer: fine) {
     .mode-switch button:hover { background: var(--color-card); color: var(--color-text); }
     .mode-switch button:active { transform: scale(.97); }
+    .quick-trigger:hover { border-color: var(--color-divider-em); color: var(--color-text); }
+    .quick-trigger:active { transform: scale(.97); }
   }
   @media (pointer: coarse), (max-width: 960px) {
     .mode-switch button { height: 44px; }
+    .quick-trigger { min-width: 44px; min-height: 44px; }
   }
   @media (max-width: 570px) {
     .mode-bar { padding-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); }
     .mode-bar__identity { gap: 6px; }
     .mode-bar__label, .mode-bar__identity strong { display: none; }
     .mode-bar__current { border: 0; margin: 0; padding: 0; font-size: 12px; }
+    .mode-bar__controls { gap: 6px; }
+    .quick-trigger span, .quick-trigger kbd { display: none; }
   }
 </style>

@@ -25,6 +25,7 @@ func (Note) Fields() []ent.Field {
 		field.UUID("folder_id", uuid.UUID{}).StorageKey("folder_notes").Optional().Nillable().StructTag(`json:"-"`),
 		field.String("title").
 			Default("Untitled"),
+		field.String("daily_date").Optional().Nillable().Immutable(),
 		field.Text("content").
 			Optional(),
 		field.String("color").
@@ -86,5 +87,6 @@ func (Note) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("user_id", "is_deleted", "updated_at"),
 		index.Fields("user_id", "is_deleted", "folder_id"),
+		index.Fields("user_id", "daily_date").Unique(),
 	}
 }

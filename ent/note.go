@@ -26,6 +26,8 @@ type Note struct {
 	FolderID *uuid.UUID `json:"-"`
 	// Title holds the value of the "title" field.
 	Title string `json:"title,omitempty"`
+	// DailyDate holds the value of the "daily_date" field.
+	DailyDate *string `json:"daily_date,omitempty"`
 	// Content holds the value of the "content" field.
 	Content string `json:"content,omitempty"`
 	// Color holds the value of the "color" field.
@@ -179,7 +181,7 @@ func (*Note) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case note.FieldUserID:
 			values[i] = new(sql.NullInt64)
-		case note.FieldTitle, note.FieldContent, note.FieldColor, note.FieldProtectionMode, note.FieldProtectionPasswordHash, note.FieldEncryptedContent, note.FieldEncryptionAlg, note.FieldEncryptionKdf, note.FieldEncryptionSalt, note.FieldEncryptionNonce:
+		case note.FieldTitle, note.FieldDailyDate, note.FieldContent, note.FieldColor, note.FieldProtectionMode, note.FieldProtectionPasswordHash, note.FieldEncryptedContent, note.FieldEncryptionAlg, note.FieldEncryptionKdf, note.FieldEncryptionSalt, note.FieldEncryptionNonce:
 			values[i] = new(sql.NullString)
 		case note.FieldCreatedAt, note.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -225,6 +227,13 @@ func (_m *Note) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field title", values[i])
 			} else if value.Valid {
 				_m.Title = value.String
+			}
+		case note.FieldDailyDate:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field daily_date", values[i])
+			} else if value.Valid {
+				_m.DailyDate = new(string)
+				*_m.DailyDate = value.String
 			}
 		case note.FieldContent:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -397,6 +406,11 @@ func (_m *Note) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("title=")
 	builder.WriteString(_m.Title)
+	builder.WriteString(", ")
+	if v := _m.DailyDate; v != nil {
+		builder.WriteString("daily_date=")
+		builder.WriteString(*v)
+	}
 	builder.WriteString(", ")
 	builder.WriteString("content=")
 	builder.WriteString(_m.Content)

@@ -308,6 +308,25 @@ export function createNotesStore() {
     select(note: Note) {
       update((state) => ({ ...state, selected: note, newNoteID: null }));
     },
+    async openFromWorkspace(note: Note, focusBody = false) {
+      const state = get({ subscribe });
+      const inCurrentList = !state.loading && !state.error && state.filter !== "trash" && state.notes.some((item) => item.id === note.id);
+      update((current) => ({
+        ...current,
+        ...(!inCurrentList && {
+          filter: "all" as const,
+          folderID: note.folder_id ?? null,
+          search: "",
+          searchFilters: { ...emptySearchFilters },
+        }),
+        workspaceView: "notes",
+        folderBrowserOpen: false,
+        tagBrowserOpen: false,
+        selected: current.selected?.id === note.id ? current.selected : note,
+        newNoteID: focusBody ? note.id : null,
+      }));
+      if (!inCurrentList) await loadNotesAndCalendar();
+    },
     clearSelection() {
       update((state) => ({ ...state, selected: null, newNoteID: null }));
     },

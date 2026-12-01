@@ -2,6 +2,10 @@
   import { onMount, tick } from "svelte";
   import { X } from "@lucide/svelte";
   import { dialog } from "../../actions/dialog";
+  import { ApiError, apiFetch } from "../../api/client";
+  import { openDailyNote } from "../../api/noteNavigation";
+  import type { Note } from "../../api/types";
+  import { todayKey } from "../../calendar/noteCalendar";
   import EditorPane from "../editor/EditorPane.svelte";
   import ExcalidrawWhiteboardDialog from "../editor/ExcalidrawWhiteboardDialog.svelte";
   import ToolsPanel from "../settings/ToolsPanel.svelte";
@@ -18,6 +22,8 @@
   import MobileNav from "./MobileNav.svelte";
   import NotebookSections from "./NotebookSections.svelte";
   import NoteList from "./NoteList.svelte";
+  import QuickOpen from "./QuickOpen.svelte";
+  import { readRecentNotes, recordRecentNote } from "./recentNotes";
   import Sidebar from "./Sidebar.svelte";
   import TagBrowserPane from "./TagBrowserPane.svelte";
 
@@ -29,6 +35,9 @@
   let editor: EditorPane;
   let focusMode = false;
   let settingsOpen = false;
+  let quickOpen = false;
+  let recentIDs: string[] = [];
+  let jumping = false;
   let folderBrowserMode: "browse" | "move" | "create" = "browse";
   let selectedNoteIDs: string[] = [];
   let viewportWidth = 1440;
@@ -45,6 +54,22 @@
   const maximumNoteListWidth = 460;
   const minimumEditorWidth = 420;
   const resizeHandleWidth = 6;
+
+  $: userID = $authStore.user?.id;
+  $: selectedID = $notesStore.selected && !$notesStore.selected.is_deleted ? $notesStore.selected.id : null;
+  $: if (userID && selectedID) recordRecentNote(userID, selectedID);
+  $: language = $preferencesStore.language;
+  $: workspaceCommands = [
+    { id: "today", label: t("dailyNoteToday", language), keywords: "daily journal today 日记 日志 今天" },
+    { id: "new", label: t("newNote", language), keywords: "create 新建 创建" },
+    { id: "index", label: t("index", language), keywords: "graph relationships 关系 图谱" },
+    { id: "theme", label: t("quickOpenTheme", language), keywords: "dark light 夜间 深色 浅色" },
+    { id: "settings", label: t("settings", language), keywords: "preferences 设置 偏好" },
+    { id: "classic", label: t("classicMode", language) },
+    { id: "keep", label: t("keepMode", language) },
+    { id: "notion", label: t("notionMode", language) },
+    { id: "onenote", label: t("onenoteMode", language) },
+  ];
 
   $: maxNoteListWidth = Math.max(
     minimumNoteListWidth,
@@ -242,11 +267,78 @@
     input?.select();
   }
 
+  function openQuickOpen(): void {
+    if (quickOpen || jumping || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
+    recentIDs = userID ? readRecentNotes(userID) : [];
+    quickOpen = true;
+  }
+
+  async function jumpToNote(load: () => Promise<{ note: Note; focusBody?: boolean }>, daily = false): Promise<void> {
+    if (jumping) return;
+    jumping = true;
+    try {
+      const previous = $notesStore.selected?.id;
+      if (!(await editor.flushDraft())) {
+        notify(t("saveError", language), "error");
+        return;
+      }
+      const { note, focusBody } = await load();
+      if ($notesStore.selected?.id !== previous) return;
+      if (note.is_deleted) throw new Error("Note is in trash");
+      selectedNoteIDs = [];
+      const refreshed = notesStore.openFromWorkspace(note, focusBody);
+      foldersStore.select($notesStore.folderID);
+      await tick();
+      if ($notesStore.selected?.id === note.id && (!focusBody || previous === note.id)) editor.focusTitle();
+      await refreshed;
+    } catch (error) {
+      const key = !daily ? "quickOpenFailed" : error instanceof ApiError && error.status === 409 ? "dailyNoteInTrash" : "dailyNoteFailed";
+      notify(t(key, language), "error");
+    } finally {
+      jumping = false;
+    }
+  }
+
+  function openCalendarNote(date: string): Promise<void> {
+    return jumpToNote(() => openDailyNote(date), true);
+  }
+
+  async function closeQuickOpen(id?: string): Promise<void> {
+    quickOpen = false;
+    if (!id) return;
+    await tick();
+    if (id.startsWith("note:")) {
+      const noteID = id.slice(5);
+      await jumpToNote(async () => ({ note: await apiFetch<Note>(`/notes/${encodeURIComponent(noteID)}`) }));
+    } else if (id === "today") {
+      await openCalendarNote(todayKey($preferencesStore.timeZone));
+    } else if (id === "new") {
+      if (await editor.flushDraft()) await createNote();
+      else notify(t("saveError", language), "error");
+    } else if (id === "theme") {
+      preferencesStore.toggleTheme();
+    } else if (id === "settings") {
+      settingsOpen = true;
+    } else if (id === "index") {
+      if (await editor.flushDraft()) {
+        focusMode = false;
+        await notesStore.setWorkspaceView("index");
+      } else notify(t("saveError", language), "error");
+    } else if (id === "classic" || id === "keep" || id === "notion" || id === "onenote") {
+      selectMode(id);
+    }
+  }
+
   function handleSearchShortcut(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+      document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
+    if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+      event.preventDefault();
+      if (!event.repeat) openQuickOpen();
+      return;
+    }
     if (
-      event.key !== "/" || event.defaultPrevented || event.isComposing ||
-      event.ctrlKey || event.metaKey || event.altKey ||
-      document.querySelector('[role="dialog"][aria-modal="true"]')
+      event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey
     ) return;
     const target = event.target;
     if (target instanceof HTMLElement && target.closest(
@@ -260,7 +352,7 @@
 <svelte:window on:keydown={handleSearchShortcut} />
 
 <div class="workspace-frame">
-<ModeBar onSelect={selectMode} />
+<ModeBar onSelect={selectMode} onQuickOpen={openQuickOpen} />
 {#if $preferencesStore.workspaceMode === "onenote" && $notesStore.workspaceView === "notes" && !focusMode && (viewportWidth > 960 || !$notesStore.selected)}
   <NotebookSections onSelect={selectNotebook} />
 {/if}
@@ -293,7 +385,7 @@
   {#if $notesStore.workspaceView === "index"}
     <IndexView />
   {:else}
-    <NoteList {creatingNote} {createNote} bind:selectedNoteIDs onOpenFolderBrowser={openFolderBrowser}>
+    <NoteList {creatingNote} {createNote} bind:selectedNoteIDs onOpenFolderBrowser={openFolderBrowser} onOpenDailyNote={openCalendarNote} dailyNoteBusy={jumping}>
       <KeepCapture slot="capture" bind:text={captureText} bind:color={captureColor} busy={capturing} error={captureError} onSave={captureNote} />
     </NoteList>
     {#if $preferencesStore.workspaceMode === "classic" || $preferencesStore.workspaceMode === "onenote"}
@@ -360,6 +452,9 @@
   {/if}
   {#if settingsOpen}
     <ToolsPanel user={$authStore.user} onClose={() => (settingsOpen = false)} />
+  {/if}
+  {#if quickOpen}
+    <QuickOpen {recentIDs} commands={workspaceCommands} onClose={(id) => void closeQuickOpen(id)} />
   {/if}
 </main>
 </div>

@@ -71,6 +71,20 @@ func (_c *NoteCreate) SetNillableTitle(v *string) *NoteCreate {
 	return _c
 }
 
+// SetDailyDate sets the "daily_date" field.
+func (_c *NoteCreate) SetDailyDate(v string) *NoteCreate {
+	_c.mutation.SetDailyDate(v)
+	return _c
+}
+
+// SetNillableDailyDate sets the "daily_date" field if the given value is not nil.
+func (_c *NoteCreate) SetNillableDailyDate(v *string) *NoteCreate {
+	if v != nil {
+		_c.SetDailyDate(*v)
+	}
+	return _c
+}
+
 // SetContent sets the "content" field.
 func (_c *NoteCreate) SetContent(v string) *NoteCreate {
 	_c.mutation.SetContent(v)
@@ -514,6 +528,10 @@ func (_c *NoteCreate) createSpec() (*Note, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Title(); ok {
 		_spec.SetField(note.FieldTitle, field.TypeString, value)
 		_node.Title = value
+	}
+	if value, ok := _c.mutation.DailyDate(); ok {
+		_spec.SetField(note.FieldDailyDate, field.TypeString, value)
+		_node.DailyDate = &value
 	}
 	if value, ok := _c.mutation.Content(); ok {
 		_spec.SetField(note.FieldContent, field.TypeString, value)

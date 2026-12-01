@@ -63,6 +63,10 @@ function topLevelBlocks(doc: ProseNode): EditorTocBlock[] {
   return blocks;
 }
 
+export function editorTocEntries(doc: ProseNode): EditorTocEntry[] {
+  return collectEditorTocEntries(topLevelBlocks(doc));
+}
+
 export function collectEditorTocEntries(blocks: EditorTocBlock[]): EditorTocEntry[] {
   const seen = new Map<string, number>();
   const entries: EditorTocEntry[] = [];

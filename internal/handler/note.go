@@ -86,6 +86,7 @@ func verifyPassword(password, storedHash string) (bool, error) {
 type NoteResponse struct {
 	ID               uuid.UUID  `json:"id"`
 	Title            string     `json:"title"`
+	DailyDate        *string    `json:"daily_date,omitempty"`
 	Content          string     `json:"content"`
 	Color            string     `json:"color"`
 	ProtectionMode   string     `json:"protection_mode"`
@@ -100,6 +101,11 @@ type NoteResponse struct {
 	FolderID         *uuid.UUID `json:"folder_id"`
 	CreatedAt        time.Time  `json:"created_at"`
 	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
+type NoteWithTagsResponse struct {
+	NoteResponse
+	Tags []*ent.Tag `json:"tags"`
 }
 
 func noteToResponse(n *ent.Note, revealContent bool) NoteResponse {
@@ -119,6 +125,7 @@ func noteToResponse(n *ent.Note, revealContent bool) NoteResponse {
 	return NoteResponse{
 		ID:               n.ID,
 		Title:            n.Title,
+		DailyDate:        n.DailyDate,
 		Content:          content,
 		Color:            n.Color,
 		ProtectionMode:   string(n.ProtectionMode),
@@ -206,11 +213,6 @@ func (h *Handler) ListNotes(c echo.Context) error {
 	location, err := noteQueryLocation(c)
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid timezone"})
-	}
-
-	type NoteWithTagsResponse struct {
-		NoteResponse
-		Tags []*ent.Tag `json:"tags"`
 	}
 
 	query := h.client.Note.Query()
@@ -454,12 +456,6 @@ func (h *Handler) GetNote(c echo.Context) error {
 	tags, err := n.QueryTags().All(ctx)
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
-	}
-
-	// Convert to response format that includes tags
-	type NoteWithTagsResponse struct {
-		NoteResponse
-		Tags []*ent.Tag `json:"tags"`
 	}
 
 	noteResponse := noteToResponse(n, false)

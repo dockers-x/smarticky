@@ -71,6 +71,11 @@ func Title(v string) predicate.Note {
 	return predicate.Note(sql.FieldEQ(FieldTitle, v))
 }
 
+// DailyDate applies equality check predicate on the "daily_date" field. It's identical to DailyDateEQ.
+func DailyDate(v string) predicate.Note {
+	return predicate.Note(sql.FieldEQ(FieldDailyDate, v))
+}
+
 // Content applies equality check predicate on the "content" field. It's identical to ContentEQ.
 func Content(v string) predicate.Note {
 	return predicate.Note(sql.FieldEQ(FieldContent, v))
@@ -254,6 +259,81 @@ func TitleEqualFold(v string) predicate.Note {
 // TitleContainsFold applies the ContainsFold predicate on the "title" field.
 func TitleContainsFold(v string) predicate.Note {
 	return predicate.Note(sql.FieldContainsFold(FieldTitle, v))
+}
+
+// DailyDateEQ applies the EQ predicate on the "daily_date" field.
+func DailyDateEQ(v string) predicate.Note {
+	return predicate.Note(sql.FieldEQ(FieldDailyDate, v))
+}
+
+// DailyDateNEQ applies the NEQ predicate on the "daily_date" field.
+func DailyDateNEQ(v string) predicate.Note {
+	return predicate.Note(sql.FieldNEQ(FieldDailyDate, v))
+}
+
+// DailyDateIn applies the In predicate on the "daily_date" field.
+func DailyDateIn(vs ...string) predicate.Note {
+	return predicate.Note(sql.FieldIn(FieldDailyDate, vs...))
+}
+
+// DailyDateNotIn applies the NotIn predicate on the "daily_date" field.
+func DailyDateNotIn(vs ...string) predicate.Note {
+	return predicate.Note(sql.FieldNotIn(FieldDailyDate, vs...))
+}
+
+// DailyDateGT applies the GT predicate on the "daily_date" field.
+func DailyDateGT(v string) predicate.Note {
+	return predicate.Note(sql.FieldGT(FieldDailyDate, v))
+}
+
+// DailyDateGTE applies the GTE predicate on the "daily_date" field.
+func DailyDateGTE(v string) predicate.Note {
+	return predicate.Note(sql.FieldGTE(FieldDailyDate, v))
+}
+
+// DailyDateLT applies the LT predicate on the "daily_date" field.
+func DailyDateLT(v string) predicate.Note {
+	return predicate.Note(sql.FieldLT(FieldDailyDate, v))
+}
+
+// DailyDateLTE applies the LTE predicate on the "daily_date" field.
+func DailyDateLTE(v string) predicate.Note {
+	return predicate.Note(sql.FieldLTE(FieldDailyDate, v))
+}
+
+// DailyDateContains applies the Contains predicate on the "daily_date" field.
+func DailyDateContains(v string) predicate.Note {
+	return predicate.Note(sql.FieldContains(FieldDailyDate, v))
+}
+
+// DailyDateHasPrefix applies the HasPrefix predicate on the "daily_date" field.
+func DailyDateHasPrefix(v string) predicate.Note {
+	return predicate.Note(sql.FieldHasPrefix(FieldDailyDate, v))
+}
+
+// DailyDateHasSuffix applies the HasSuffix predicate on the "daily_date" field.
+func DailyDateHasSuffix(v string) predicate.Note {
+	return predicate.Note(sql.FieldHasSuffix(FieldDailyDate, v))
+}
+
+// DailyDateIsNil applies the IsNil predicate on the "daily_date" field.
+func DailyDateIsNil() predicate.Note {
+	return predicate.Note(sql.FieldIsNull(FieldDailyDate))
+}
+
+// DailyDateNotNil applies the NotNil predicate on the "daily_date" field.
+func DailyDateNotNil() predicate.Note {
+	return predicate.Note(sql.FieldNotNull(FieldDailyDate))
+}
+
+// DailyDateEqualFold applies the EqualFold predicate on the "daily_date" field.
+func DailyDateEqualFold(v string) predicate.Note {
+	return predicate.Note(sql.FieldEqualFold(FieldDailyDate, v))
+}
+
+// DailyDateContainsFold applies the ContainsFold predicate on the "daily_date" field.
+func DailyDateContainsFold(v string) predicate.Note {
+	return predicate.Note(sql.FieldContainsFold(FieldDailyDate, v))
 }
 
 // ContentEQ applies the EQ predicate on the "content" field.

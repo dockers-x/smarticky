@@ -15,6 +15,7 @@
   import { commandsCtx, editorViewCtx } from "@milkdown/kit/core";
   import { lift } from "@milkdown/kit/prose/commands";
   import type { Node as ProseNode } from "@milkdown/kit/prose/model";
+  import { TextSelection } from "@milkdown/kit/prose/state";
   import {
     clearTextInCurrentBlockCommand, liftListItemCommand, listItemSchema, turnIntoTextCommand,
     wrapInBlockquoteCommand, wrapInBulletListCommand, wrapInHeadingCommand,
@@ -31,7 +32,7 @@
     type CodeGroupSourceEditRequest,
   } from "../../markdown/codeGroups";
   import { createCodeGroupEditorPlugin } from "../../markdown/editorCodeGroups";
-  import { createEditorTocPlugin } from "../../markdown/editorToc";
+  import { createEditorTocPlugin, editorTocEntries } from "../../markdown/editorToc";
   import { createEditorDiagramCodeBlockConfig } from "../../markdown/diagrams/editorPreview";
   import { fetchProtectedImageObjectURL } from "../../markdown/protectedImages";
   import { uploadAttachment } from "../../stores/attachments";
@@ -115,6 +116,19 @@
     },
     focus(): void {
       focusEditor();
+    },
+    outline() {
+      return crepe?.editor.action((ctx) => editorTocEntries(ctx.get(editorViewCtx).state.doc)
+        .map(({ depth, text, pos }) => ({ depth, text, position: pos }))) ?? [];
+    },
+    jumpToHeading(position) {
+      crepe?.editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx);
+        if (view.state.doc.nodeAt(position)?.type.name !== "heading") return;
+        const selection = TextSelection.create(view.state.doc, position + 1);
+        view.dispatch(view.state.tr.setSelection(selection).scrollIntoView());
+        view.focus();
+      });
     },
   };
 

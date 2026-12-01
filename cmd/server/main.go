@@ -156,6 +156,8 @@ func main() {
 
 	// Notes API
 	protected.GET("/notes", h.ListNotes)
+	protected.GET("/notes/quick", h.FindNotesQuickly)
+	protected.POST("/notes/daily/:date", h.OpenDailyNote)
 	protected.GET("/note-links", h.ListNoteLinkGraph)
 	protected.POST("/notes", h.CreateNote)
 	protected.POST("/notes/move", h.MoveNotes)

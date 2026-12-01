@@ -17,6 +17,7 @@ import (
 type NoteMetadataResponse struct {
 	ID              uuid.UUID  `json:"id"`
 	Title           string     `json:"title"`
+	DailyDate       *string    `json:"daily_date,omitempty"`
 	Color           string     `json:"color"`
 	ProtectionMode  string     `json:"protection_mode"`
 	ContentRedacted bool       `json:"content_redacted"`
@@ -197,6 +198,7 @@ func noteMetadata(row *ent.Note) NoteMetadataResponse {
 	return NoteMetadataResponse{
 		ID:              row.ID,
 		Title:           row.Title,
+		DailyDate:       row.DailyDate,
 		Color:           row.Color,
 		ProtectionMode:  string(row.ProtectionMode),
 		ContentRedacted: row.ProtectionMode != note.ProtectionModeNone,
@@ -209,5 +211,5 @@ func noteMetadata(row *ent.Note) NoteMetadataResponse {
 }
 
 func selectNoteMetadata(q *ent.NoteQuery) {
-	q.Select(note.FieldID, note.FieldTitle, note.FieldColor, note.FieldProtectionMode, note.FieldIsStarred, note.FieldIsDeleted, note.FieldFolderID, note.FieldCreatedAt, note.FieldUpdatedAt)
+	q.Select(note.FieldID, note.FieldTitle, note.FieldDailyDate, note.FieldColor, note.FieldProtectionMode, note.FieldIsStarred, note.FieldIsDeleted, note.FieldFolderID, note.FieldCreatedAt, note.FieldUpdatedAt)
 }

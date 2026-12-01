@@ -339,23 +339,23 @@ func init() {
 	// note.DefaultTitle holds the default value on creation for the title field.
 	note.DefaultTitle = noteDescTitle.Default.(string)
 	// noteDescColor is the schema descriptor for color field.
-	noteDescColor := noteFields[5].Descriptor()
+	noteDescColor := noteFields[6].Descriptor()
 	// note.DefaultColor holds the default value on creation for the color field.
 	note.DefaultColor = noteDescColor.Default.(string)
 	// noteDescIsStarred is the schema descriptor for is_starred field.
-	noteDescIsStarred := noteFields[13].Descriptor()
+	noteDescIsStarred := noteFields[14].Descriptor()
 	// note.DefaultIsStarred holds the default value on creation for the is_starred field.
 	note.DefaultIsStarred = noteDescIsStarred.Default.(bool)
 	// noteDescIsDeleted is the schema descriptor for is_deleted field.
-	noteDescIsDeleted := noteFields[14].Descriptor()
+	noteDescIsDeleted := noteFields[15].Descriptor()
 	// note.DefaultIsDeleted holds the default value on creation for the is_deleted field.
 	note.DefaultIsDeleted = noteDescIsDeleted.Default.(bool)
 	// noteDescCreatedAt is the schema descriptor for created_at field.
-	noteDescCreatedAt := noteFields[15].Descriptor()
+	noteDescCreatedAt := noteFields[16].Descriptor()
 	// note.DefaultCreatedAt holds the default value on creation for the created_at field.
 	note.DefaultCreatedAt = noteDescCreatedAt.Default.(func() time.Time)
 	// noteDescUpdatedAt is the schema descriptor for updated_at field.
-	noteDescUpdatedAt := noteFields[16].Descriptor()
+	noteDescUpdatedAt := noteFields[17].Descriptor()
 	// note.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	note.DefaultUpdatedAt = noteDescUpdatedAt.Default.(func() time.Time)
 	// note.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.

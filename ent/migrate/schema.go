@@ -301,6 +301,7 @@ var (
 	NotesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeUUID},
 		{Name: "title", Type: field.TypeString, Default: "Untitled"},
+		{Name: "daily_date", Type: field.TypeString, Nullable: true},
 		{Name: "content", Type: field.TypeString, Nullable: true, Size: 2147483647},
 		{Name: "color", Type: field.TypeString, Nullable: true, Default: ""},
 		{Name: "protection_mode", Type: field.TypeEnum, Enums: []string{"none", "password", "encrypted"}, Default: "none"},
@@ -325,13 +326,13 @@ var (
 		ForeignKeys: []*schema.ForeignKey{
 			{
 				Symbol:     "notes_folders_notes",
-				Columns:    []*schema.Column{NotesColumns[15]},
+				Columns:    []*schema.Column{NotesColumns[16]},
 				RefColumns: []*schema.Column{FoldersColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
 			{
 				Symbol:     "notes_users_notes",
-				Columns:    []*schema.Column{NotesColumns[16]},
+				Columns:    []*schema.Column{NotesColumns[17]},
 				RefColumns: []*schema.Column{UsersColumns[0]},
 				OnDelete:   schema.SetNull,
 			},
@@ -340,12 +341,17 @@ var (
 			{
 				Name:    "note_user_notes_is_deleted_updated_at",
 				Unique:  false,
-				Columns: []*schema.Column{NotesColumns[16], NotesColumns[12], NotesColumns[14]},
+				Columns: []*schema.Column{NotesColumns[17], NotesColumns[13], NotesColumns[15]},
 			},
 			{
 				Name:    "note_user_notes_is_deleted_folder_notes",
 				Unique:  false,
-				Columns: []*schema.Column{NotesColumns[16], NotesColumns[12], NotesColumns[15]},
+				Columns: []*schema.Column{NotesColumns[17], NotesColumns[13], NotesColumns[16]},
+			},
+			{
+				Name:    "note_user_notes_daily_date",
+				Unique:  true,
+				Columns: []*schema.Column{NotesColumns[17], NotesColumns[2]},
 			},
 		},
 	}

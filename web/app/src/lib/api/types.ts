@@ -52,6 +52,7 @@ export type ProtectionMode = "none" | "password" | "encrypted";
 export interface Note {
   id: UUID;
   title: string;
+  daily_date?: string;
   content: string;
   color: string;
   protection_mode: ProtectionMode;
@@ -72,6 +73,7 @@ export interface Note {
 export interface NoteMetadata {
   id: UUID;
   title: string;
+  daily_date?: string;
   color: string;
   protection_mode: ProtectionMode;
   content_redacted: boolean;

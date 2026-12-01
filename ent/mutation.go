@@ -10281,6 +10281,7 @@ type NoteMutation struct {
 	typ                      string
 	id                       *uuid.UUID
 	title                    *string
+	daily_date               *string
 	content                  *string
 	color                    *string
 	protection_mode          *note.ProtectionMode
@@ -10561,6 +10562,55 @@ func (m *NoteMutation) OldTitle(ctx context.Context) (v string, err error) {
 // ResetTitle resets all changes to the "title" field.
 func (m *NoteMutation) ResetTitle() {
 	m.title = nil
+}
+
+// SetDailyDate sets the "daily_date" field.
+func (m *NoteMutation) SetDailyDate(s string) {
+	m.daily_date = &s
+}
+
+// DailyDate returns the value of the "daily_date" field in the mutation.
+func (m *NoteMutation) DailyDate() (r string, exists bool) {
+	v := m.daily_date
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDailyDate returns the old "daily_date" field's value of the Note entity.
+// If the Note object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *NoteMutation) OldDailyDate(ctx context.Context) (v *string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDailyDate is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDailyDate requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDailyDate: %w", err)
+	}
+	return oldValue.DailyDate, nil
+}
+
+// ClearDailyDate clears the value of the "daily_date" field.
+func (m *NoteMutation) ClearDailyDate() {
+	m.daily_date = nil
+	m.clearedFields[note.FieldDailyDate] = struct{}{}
+}
+
+// DailyDateCleared returns if the "daily_date" field was cleared in this mutation.
+func (m *NoteMutation) DailyDateCleared() bool {
+	_, ok := m.clearedFields[note.FieldDailyDate]
+	return ok
+}
+
+// ResetDailyDate resets all changes to the "daily_date" field.
+func (m *NoteMutation) ResetDailyDate() {
+	m.daily_date = nil
+	delete(m.clearedFields, note.FieldDailyDate)
 }
 
 // SetContent sets the "content" field.
@@ -11601,7 +11651,7 @@ func (m *NoteMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *NoteMutation) Fields() []string {
-	fields := make([]string, 0, 16)
+	fields := make([]string, 0, 17)
 	if m.user != nil {
 		fields = append(fields, note.FieldUserID)
 	}
@@ -11610,6 +11660,9 @@ func (m *NoteMutation) Fields() []string {
 	}
 	if m.title != nil {
 		fields = append(fields, note.FieldTitle)
+	}
+	if m.daily_date != nil {
+		fields = append(fields, note.FieldDailyDate)
 	}
 	if m.content != nil {
 		fields = append(fields, note.FieldContent)
@@ -11664,6 +11717,8 @@ func (m *NoteMutation) Field(name string) (ent.Value, bool) {
 		return m.FolderID()
 	case note.FieldTitle:
 		return m.Title()
+	case note.FieldDailyDate:
+		return m.DailyDate()
 	case note.FieldContent:
 		return m.Content()
 	case note.FieldColor:
@@ -11705,6 +11760,8 @@ func (m *NoteMutation) OldField(ctx context.Context, name string) (ent.Value, er
 		return m.OldFolderID(ctx)
 	case note.FieldTitle:
 		return m.OldTitle(ctx)
+	case note.FieldDailyDate:
+		return m.OldDailyDate(ctx)
 	case note.FieldContent:
 		return m.OldContent(ctx)
 	case note.FieldColor:
@@ -11760,6 +11817,13 @@ func (m *NoteMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetTitle(v)
+		return nil
+	case note.FieldDailyDate:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDailyDate(v)
 		return nil
 	case note.FieldContent:
 		v, ok := value.(string)
@@ -11891,6 +11955,9 @@ func (m *NoteMutation) ClearedFields() []string {
 	if m.FieldCleared(note.FieldFolderID) {
 		fields = append(fields, note.FieldFolderID)
 	}
+	if m.FieldCleared(note.FieldDailyDate) {
+		fields = append(fields, note.FieldDailyDate)
+	}
 	if m.FieldCleared(note.FieldContent) {
 		fields = append(fields, note.FieldContent)
 	}
@@ -11935,6 +12002,9 @@ func (m *NoteMutation) ClearField(name string) error {
 	case note.FieldFolderID:
 		m.ClearFolderID()
 		return nil
+	case note.FieldDailyDate:
+		m.ClearDailyDate()
+		return nil
 	case note.FieldContent:
 		m.ClearContent()
 		return nil
@@ -11975,6 +12045,9 @@ func (m *NoteMutation) ResetField(name string) error {
 		return nil
 	case note.FieldTitle:
 		m.ResetTitle()
+		return nil
+	case note.FieldDailyDate:
+		m.ResetDailyDate()
 		return nil
 	case note.FieldContent:
 		m.ResetContent()
