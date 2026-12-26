@@ -2,6 +2,12 @@
 
 Smarticky Notes 是一个自托管便签和轻量知识库，适合把零散想法、会议记录、代码片段、流程图、白板草图和待办整理在一个地方。它的界面参考锤子便签的纸张感，但功能更偏向长期使用：能写、能找、能备份，也能和外部笔记工具、AI 工具连接。
 
+## 原生客户端与移动端
+
+在 Web 设置中打开「客户端下载」，或到 [Releases](https://github.com/dockers-x/smarticky/releases/latest) 找 `smarticky-client-` 开头的安装包。Linux x64 提供 DEB、Windows x64 提供 Setup.exe、macOS 提供通用 DMG；Android ARM64 正式 APK 需要发布签名，iOS 继续使用移动 Web。服务端压缩包不是桌面客户端。
+
+原生客户端无需注册即可在本机写作和搜索。连接自己的 HTTPS 服务器后，自动双向同步普通笔记的标题和正文，冲突保留本机副本。目前不会同步删除、受保护笔记和附件文件，本机数据库未加密。详见[同步范围、安装包构建及发布](native/README.md)。
+
 ## 它能解决什么问题
 
 很多笔记软件要么太重，要么只适合纯文本。Smarticky Notes 更适合这些场景：
@@ -149,7 +155,7 @@ http://localhost:8080
 
 ### 二进制安装与升级
 
-从 GitHub Releases 下载对应平台的压缩包。支持 Linux amd64、arm64、ARMv7，macOS Intel 和 Apple Silicon，以及 Windows amd64。停止旧进程后替换可执行文件，以原来的 `SMARTICKY_DATA_DIR` 启动即可。v0.11.0 可以直接打开原有笔记库。 [下载正式版](https://github.com/dockers-x/smarticky/releases/latest)
+从 GitHub Releases 下载对应平台的压缩包。支持 Linux amd64、arm64、ARMv7，macOS Intel 和 Apple Silicon，以及 Windows amd64。停止旧进程后替换可执行文件，以原来的 `SMARTICKY_DATA_DIR` 启动即可。升级前请备份数据目录。 [下载正式版](https://github.com/dockers-x/smarticky/releases/latest)
 
 ### 本地运行
 

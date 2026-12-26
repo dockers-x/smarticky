@@ -155,6 +155,9 @@ func main() {
 	protected.GET("/mcp/images/:id", h.DownloadMCPImage)
 
 	// Notes API
+	protected.GET("/sync/manifest", h.SyncManifest)
+	protected.POST("/sync/read", h.SyncRead)
+	protected.PUT("/sync/write", h.SyncWrite)
 	protected.GET("/notes", h.ListNotes)
 	protected.GET("/notes/quick", h.FindNotesQuickly)
 	protected.POST("/notes/daily/:date", h.OpenDailyNote)

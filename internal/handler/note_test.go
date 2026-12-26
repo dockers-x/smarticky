@@ -820,3 +820,44 @@ func TestListAttachmentsReturnsEmptyArrayWhenNoAttachments(t *testing.T) {
 		t.Fatalf("expected empty JSON array, got %q", rec.Body.String())
 	}
 }
+
+func TestNotePreviewProjection(t *testing.T) {
+	ctx := t.Context()
+	db := enttest.Open(t, "sqlite3", "file:projection?mode=memory&cache=shared&_pragma=foreign_keys(1)")
+	defer db.Close()
+	u := db.User.Create().SetUsername("owner").SetPasswordHash("hash").SaveX(ctx)
+	body := strings.Repeat("文字", 500) + "Needleunique"
+	db.Note.Create().SetTitle("long").SetUserID(u.ID).SetContent(body).SaveX(ctx)
+	for _, mode := range []note.ProtectionMode{note.ProtectionModePassword, note.ProtectionModeEncrypted} {
+		db.Note.Create().SetUserID(u.ID).SetProtectionMode(mode).SetContent("secret").SetEncryptedContent("cipher").SaveX(ctx)
+	}
+	h := &Handler{client: db}
+	list := func(params string) []NoteWithTagsResponse {
+		rec := httptest.NewRecorder()
+		c := echo.New().NewContext(httptest.NewRequest("GET", "/notes?"+params, nil), rec)
+		c.Set("user_id", u.ID)
+		if err := h.ListNotes(c); err != nil || rec.Code != 200 {
+			t.Fatalf("list: %v %s", err, rec.Body.String())
+		}
+		var data []NoteWithTagsResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &data); err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	rows := list("view=summary")
+	if len(rows) != 3 {
+		t.Fatal(len(rows))
+	}
+	for _, r := range rows {
+		if r.Preview == nil || r.Content != "" || r.EncryptedContent != "" || (r.Title == "long" && *r.Preview != strings.Repeat("文字", 96)) || (r.Title != "long" && (*r.Preview != "" || !r.ContentRedacted)) {
+			t.Fatalf("bad projection: %+v", r)
+		}
+	}
+	if r := list("view=summary&q=needleunique"); len(r) != 1 || !strings.Contains(*r[0].Preview, "Needleunique") {
+		t.Fatal(r)
+	}
+	if r := list("title=long")[0]; r.Preview != nil || r.Content != body {
+		t.Fatal("legacy list truncated")
+	}
+}

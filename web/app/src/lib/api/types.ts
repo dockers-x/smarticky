@@ -50,6 +50,9 @@ export interface ExcalidrawLibrary {
 export type ProtectionMode = "none" | "password" | "encrypted";
 
 export interface Note {
+  /** Present only on list projections. Never edit a projection. */
+  preview?: string;
+  revision?: string;
   id: UUID;
   title: string;
   daily_date?: string;

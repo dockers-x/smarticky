@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     DatabaseBackup,
+    Download,
     FolderTree,
     FileUp,
     Link,
@@ -16,6 +17,7 @@
   import type { User } from "../../api/types";
   import { getVersionInfo, type VersionInfo } from "../../api/version";
   import ImportCenter from "../import/ImportCenter.svelte";
+  import DownloadPanel from "./DownloadPanel.svelte";
   import BackupPanel from "./BackupPanel.svelte";
   import ConnectedAccountsPanel from "./ConnectedAccountsPanel.svelte";
   import FontPanel from "./FontPanel.svelte";
@@ -33,6 +35,7 @@
 
   type ToolsView =
     | "import"
+    | "downloads"
     | "backup"
     | "connections"
     | "folders"
@@ -136,6 +139,7 @@
       labelKey: "personalProfile",
       view: "profile",
     },
+    { labelKey: "downloads", view: "downloads" },
     {
       labelKey: "import",
       view: "import",
@@ -166,7 +170,7 @@
 
   $: visibleNavItems = navItems.filter((item) => !item.adminOnly || user?.role === "admin");
   $: panelTitle =
-    view === "import"
+    view === "downloads" ? t("downloads", $preferencesStore.language) : view === "import"
       ? t("import", $preferencesStore.language)
       : view === "backup"
         ? t("backupTitle", $preferencesStore.language)
@@ -237,6 +241,8 @@
           >
             {#if item.view === "import"}
               <FileUp size={17} strokeWidth={1.8} aria-hidden="true" />
+            {:else if item.view === "downloads"}
+              <Download size={17} strokeWidth={1.8} aria-hidden="true" />
             {:else if item.view === "backup"}
               <DatabaseBackup size={17} strokeWidth={1.8} aria-hidden="true" />
             {:else if item.view === "connections"}
@@ -291,6 +297,8 @@
       <div class="tools-panel__content" id="settings-section-content" role="region" aria-labelledby="settings-section-title" tabindex="-1" bind:this={contentElement}>
         {#if view === "import"}
           <ImportCenter showBack={false} onBack={() => selectView("profile")} onImported={handleImported} />
+        {:else if view === "downloads"}
+          <DownloadPanel />
         {:else if view === "backup"}
           <BackupPanel />
         {:else if view === "connections"}

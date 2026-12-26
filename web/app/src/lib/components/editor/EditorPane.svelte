@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ApiError } from "../../api/client";
   import {
     ChevronLeft,
     ChevronRight,
@@ -96,6 +97,7 @@
   type DraftSession = {
     noteID: string;
     protectionMode: Note["protection_mode"];
+    revision?: string;
     password: string;
     draft: EditorDraft;
   };
@@ -295,6 +297,7 @@
     const session: DraftSession = {
       noteID: currentNote.id,
       protectionMode: currentNote.protection_mode,
+      revision: currentNote.revision,
       password: "",
       draft: createEditorDraft(
         {
@@ -312,7 +315,17 @@
               ...encrypted,
             });
           } else {
-            await notesStore.updateNote(session.noteID, fields);
+            try {
+              const updated = await notesStore.updateNote(session.noteID, fields, session.protectionMode === "none" ? session.revision : undefined);
+              session.revision = updated.revision;
+            } catch (error) {
+              if (error instanceof ApiError && error.status === 409) {
+                notify($preferencesStore.language === "zh"
+                  ? "其他设备已修改这篇笔记。请先复制当前草稿，再重新打开。"
+                  : "Changed on another device. Copy your draft before reloading.", "error");
+              }
+              throw error;
+            }
           }
         },
         (status) => {
@@ -533,32 +546,34 @@
       if (!(await flushDraft())) throw new Error(t("saveError", $preferencesStore.language));
       if (draftSession !== session) return;
 
+      let updated: Note;
       if (mode === "encrypted") {
         const encrypted = await encryptNoteContent(draftContent, password);
-        await notesStore.updateNote(noteID, {
+        updated = await notesStore.updateNote(noteID, {
           protection_mode: "encrypted",
           ...encrypted,
-        });
+        }, session?.revision);
         decryptedNoteID = noteID;
         encryptionSessionPassword = password;
       } else if (mode === "password") {
-        await notesStore.updateNote(noteID, {
+        updated = await notesStore.updateNote(noteID, {
           protection_mode: "password",
           protection_password: password,
           ...(isEncryptedNote ? { content: draftContent } : {}),
-        });
+        }, session?.revision);
         decryptedNoteID = "";
         encryptionSessionPassword = "";
       } else {
-        await notesStore.updateNote(noteID, {
+        updated = await notesStore.updateNote(noteID, {
           protection_mode: "none",
           ...(isEncryptedNote ? { content: draftContent } : {}),
-        });
+        }, session?.revision);
         decryptedNoteID = "";
         encryptionSessionPassword = "";
       }
 
       if (session) {
+        session.revision = updated.revision;
         session.protectionMode = mode;
         session.password = mode === "encrypted" ? password : "";
         session.draft.accept({ content: draftContent });

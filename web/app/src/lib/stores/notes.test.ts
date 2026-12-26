@@ -112,3 +112,25 @@ describe("notesStore.create", () => {
     expect(get(store).newNoteID).toBeNull();
   });
 });
+
+describe("summary navigation", () => {
+  it("ignores a stale response and never replaces an open body with a preview", async () => {
+    const store = createNotesStore();
+    const a = { ...note("a"), preview: "" };
+    const b = { ...note("b"), preview: "short" };
+    let finish!: (data: Note) => void;
+    apiFetchMock.mockReturnValueOnce(new Promise<Note>((resolve) => { finish = resolve; }))
+      .mockResolvedValueOnce({ ...note("b"), content: "full" });
+    const opening = store.select(a);
+    expect(get(store).selected).toBeNull();
+    await store.select(b);
+    finish(note("a"));
+    await opening;
+    await store.load(Promise.resolve([a, b]));
+    expect(get(store).selected?.content).toBe("full");
+    expect(get(store).opening).toBe(false);
+    store.clearSelection();
+    apiFetchMock.mockResolvedValueOnce({ ...note("b"), content: "detail" });
+    expect((await store.getByID("b")).content).toBe("detail");
+  });
+});

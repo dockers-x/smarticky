@@ -6,6 +6,7 @@
   import { noteDates } from "./noteDates";
   import { matchExcerpt, notePreview, previewLocked } from "./notePreview";
 
+  export let limit = 40;
   export let notes: Note[];
   export let folders: Map<string, Folder>;
   export let selectedIDs: string[];
@@ -70,7 +71,7 @@
     </tr>
   </thead>
   <tbody>
-    {#each pages as page (page.note.id)}
+    {#each pages.slice(0, limit) as page (page.note.id)}
       {@const title = matchExcerpt(page.title, search)}
       <tr data-note-id={page.note.id} class:selected={selectedIDs.includes(page.note.id)}>
         <td>

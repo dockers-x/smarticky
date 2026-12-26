@@ -85,7 +85,9 @@
       $notesStore.searchFilters.updatedFrom ||
       $notesStore.searchFilters.updatedTo,
   );
-  $: visibleNoteIDs = new Set($notesStore.notes.map((note) => note.id));
+  let rows: Note[] = [];
+  $: if (rows !== $notesStore.notes) rows = $notesStore.notes;
+  $: visibleNoteIDs = new Set(rows.map((note) => note.id));
   $: {
     const nextSelectedNoteIDs = selectedNoteIDs.filter((id) =>
       visibleNoteIDs.has(id),
@@ -113,12 +115,31 @@
 
   $: mode = $preferencesStore.workspaceMode;
   $: newLabel = t(mode === "notion" || mode === "onenote" ? "newPage" : "newNote", $preferencesStore.language);
+  const batchSize = 40;
+  let limit = batchSize;
+  let scope = "";
+  $: if (scope !== mode + resultScope) {
+    scope = mode + resultScope;
+    limit = batchSize;
+    listPane?.querySelector(".note-list-content")?.scrollTo(0, 0);
+  }
+  $: byStar = mode === "keep" ? rows.filter((note) => note.is_starred).concat(rows.filter((note) => !note.is_starred)) : rows;
+  $: visible = byStar.slice(0, limit);
   $: groupedNotes = mode === "keep" ? [
-    { label: t("starred", $preferencesStore.language), notes: $notesStore.notes.filter((note) => note.is_starred) },
-    { label: t("otherNotes", $preferencesStore.language), notes: $notesStore.notes.filter((note) => !note.is_starred) },
+    { label: t("starred", $preferencesStore.language), notes: visible.filter((note) => note.is_starred) },
+    { label: t("otherNotes", $preferencesStore.language), notes: visible.filter((note) => !note.is_starred) },
   ].filter((group) => group.notes.length) : mode === "classic"
-    ? groupByDate($notesStore.notes, $preferencesStore.language, $preferencesStore.timeZone)
-    : [{ label: t("pages", $preferencesStore.language), notes: $notesStore.notes }];
+    ? groupByDate(visible, $preferencesStore.language, $preferencesStore.timeZone)
+    : [{ label: t("pages", $preferencesStore.language), notes: visible }];
+
+  function observeMore(button: HTMLButtonElement) {
+    if (typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting && button.isConnected) limit += batchSize;
+    }, { root: button.parentElement, rootMargin: "320px" });
+    observer.observe(button);
+    return { destroy: () => observer.disconnect() };
+  }
 
   function navigateResults(event: KeyboardEvent): void {
     if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
@@ -139,6 +160,11 @@
     if (event.key === "Enter") { buttons[0].click(); return; }
     const index = fromSearch ? -1 : buttons.indexOf(target as HTMLButtonElement);
     if (event.key === "ArrowUp" && index <= 0) { searchInput.focus(); return; }
+    if (event.key === "ArrowDown" && index === buttons.length - 1 && limit < rows.length) {
+      limit += batchSize;
+      void tick().then(() => listPane?.querySelectorAll<HTMLButtonElement>("[data-open-note]")[index + 1]?.focus());
+      return;
+    }
     buttons[Math.min(buttons.length - 1, index + (event.key === "ArrowDown" ? 1 : -1))].focus();
   }
 
@@ -323,6 +349,7 @@
           <h1 title={viewTitle}>{viewTitle}</h1>
           <span role="status">{selectedCount > 0
             ? `${selectedCount} ${t("selectedNotes", $preferencesStore.language)}`
+            : $notesStore.opening ? t("openingNote", $preferencesStore.language)
             : $notesStore.loading
               ? t("loadingNotes", $preferencesStore.language)
               : `${$notesStore.notes.length} ${t("notes", $preferencesStore.language)}`}</span>
@@ -444,7 +471,7 @@
     </div>
   {/if}
 
-  <div class="note-list-content" aria-busy={$notesStore.loading}>
+  <div class="note-list-content" aria-busy={$notesStore.loading || $notesStore.opening}>
   {#if mode === "keep" && $notesStore.filter === "all" && !filtered}
     <slot name="capture" />
   {/if}
@@ -599,7 +626,7 @@
       onCreate={() => void createNote()}
     />
   {:else if showNotes && mode === "notion"}
-    <PageDirectory notes={$notesStore.notes} folders={folderByID} selectedIDs={selectedNoteIDs} onToggle={toggleSelected} search={$notesStore.search.trim()} />
+    <PageDirectory notes={rows} {limit} folders={folderByID} selectedIDs={selectedNoteIDs} onToggle={toggleSelected} search={$notesStore.search.trim()} />
   {:else if showNotes}
     <div class="note-card-list">
       {#each groupedNotes as group (group.label)}
@@ -623,10 +650,16 @@
       {/each}
     </div>
   {/if}
+  {#if showNotes && limit < rows.length}
+    <button class="more-notes" type="button" use:observeMore on:click={() => limit += batchSize}>
+      {t("moreNotes", $preferencesStore.language)} · {limit} / {rows.length}
+    </button>
+  {/if}
   </div>
 </section>
 
 <style>
+  .more-notes { width: 100%; min-height: 48px; color: var(--color-ink-accent); }
   .board, .directory {
     padding: clamp(16px, 3vw, 40px) clamp(14px, 3vw, 48px) 8px;
   }

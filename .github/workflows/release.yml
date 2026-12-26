@@ -1,173 +1,151 @@
 name: Release
-
 on:
   push:
-    tags:
-      - "v*"
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 jobs:
-  # First job: Create the release with changelog
-  create-github-release:
-    name: Create Release
+  verify:
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          fetch-depth: 0
-
-      - name: Create Release
-        uses: softprops/action-gh-release@v3
+          go-version-file: native/go.mod
+          cache-dependency-path: |
+            go.sum
+            native/go.sum
+      - uses: actions/setup-node@v7
         with:
-          draft: true
-          generate_release_notes: true
-          body: |
-            ## Downloads
-            Download the appropriate binary for your platform below.
-
-            ## Installation
-            ```bash
-            # Linux/macOS
-            tar xzf smarticky-<platform>.tar.gz
-            chmod +x smarticky
-            ./smarticky
-
-            # Windows
-            # Extract smarticky-windows-amd64.zip
-            # Run smarticky.exe
-            ```
-
-  # Second job: Build binaries for all platforms
-  build-binary:
-    name: Build for ${{ matrix.platform }}
-    runs-on: ${{ matrix.os }}
-    needs: create-github-release
-    if: startsWith(github.ref, 'refs/tags/')
-    strategy:
-      matrix:
-        include:
-          # Linux builds
-          - os: ubuntu-latest
-            platform: linux-amd64
-            goos: linux
-            goarch: amd64
-            exe: smarticky
-
-          - os: ubuntu-latest
-            platform: linux-arm64
-            goos: linux
-            goarch: arm64
-            exe: smarticky
-
-          - os: ubuntu-latest
-            platform: linux-armv7
-            goos: linux
-            goarch: arm
-            goarm: 7
-            exe: smarticky
-
-          # Windows builds
-          - os: ubuntu-latest
-            platform: windows-amd64
-            goos: windows
-            goarch: amd64
-            exe: smarticky.exe
-
-          # macOS builds
-          - os: macos-latest
-            platform: darwin-amd64
-            goos: darwin
-            goarch: amd64
-            exe: smarticky
-
-          - os: macos-latest
-            platform: darwin-arm64
-            goos: darwin
-            goarch: arm64
-            exe: smarticky
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version: "1.25"
-          check-latest: true
-
-      - name: Get dependencies
-        run: go mod download
-
-      - name: Run tests
-        if: matrix.platform == 'linux-amd64'
-        run: go test -v ./...
-
-      - name: Set up ARMv7 emulation
-        if: matrix.platform == 'linux-armv7'
-        uses: docker/setup-qemu-action@v4
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/app/package-lock.json
+      - name: Check, test and build web UI
+        working-directory: web/app
+        run: |
+          npm ci
+          npm run check
+          npm test
+          npm run build
+      - name: Test server and two-device sync
+        run: |
+          go test -count=1 ./...
+          go vet ./...
+          go build -o "$RUNNER_TEMP/server" ./cmd/server
+          cd native
+          SMARTICKY_TEST_BINARY="$RUNNER_TEMP/server" go test -count=1 -v ./...
+          go vet ./...
+      - uses: docker/setup-qemu-action@v4
         with:
           platforms: arm
-
-      - name: Test search indexing on ARMv7
-        if: matrix.platform == 'linux-armv7'
-        env:
-          GOOS: linux
-          GOARCH: arm
-          GOARM: '7'
-          CGO_ENABLED: '0'
-        run: go test -count=1 ./internal/search
-
-      - name: Build
-        env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-          GOARM: ${{ matrix.goarm }}
-          CGO_ENABLED: 0
-        run: |
-          BUILD_TIME=$(date -u '+%Y-%m-%d_%H:%M:%S_UTC')
-          go build -v -trimpath \
-            -ldflags="-s -w \
-              -X smarticky/internal/version.Version=${{ github.ref_name }} \
-              -X smarticky/internal/version.BuildTime=${BUILD_TIME} \
-              -X smarticky/internal/version.GitCommit=${{ github.sha }}" \
-            -o dist/${{ matrix.exe }} ./cmd/server
-
-      - name: Run UPX
-        if: matrix.os == 'ubuntu-latest' && matrix.goos != 'darwin'
-        continue-on-error: true
-        uses: crazy-max/ghaction-upx@v4
+      - name: Check ARMv7 search indexing
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go test -count=1 ./internal/search
+      - uses: actions/upload-artifact@v7
         with:
-          version: v4.2.2
-          files: dist/${{ matrix.exe }}
-          args: -q --best --lzma
-
-      - name: Create archive
-        run: |
-          cd dist
-          if [ "${{ matrix.goos }}" = "windows" ]; then
-            zip smarticky-${{ matrix.platform }}.zip ${{ matrix.exe }}
-          else
-            tar czf smarticky-${{ matrix.platform }}.tar.gz ${{ matrix.exe }}
-          fi
-        shell: bash
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: smarticky-${{ matrix.platform }}
-          path: dist/smarticky-${{ matrix.platform }}.*
+          name: web-app
+          path: web/static/app
+          if-no-files-found: error
           retention-days: 7
 
-      - name: Upload to release
-        uses: softprops/action-gh-release@v3
+  clients:
+    name: NSGo • ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux_x64, windows_x64, macos_universal, android_arm64]
+    runs-on: ${{ matrix.target == 'macos_universal' && 'macos-latest' || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          files: dist/smarticky-${{ matrix.platform }}.*
-          # Don't generate release notes here - already done in create-release job
-          draft: true
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+      - name: Install matching NSGo CLI
+        working-directory: native
+        run: go install "github.com/nsgo-dev/nsgo/cmd/nsgo@$(go list -m -f '{{.Version}}' github.com/nsgo-dev/nsgo)"
+      - name: Package desktop installer
+        if: matrix.target != 'android_arm64'
+        run: scripts/client-package.sh '${{ matrix.target }}'
+      - name: Package Android (release key only for tags)
+        if: matrix.target == 'android_arm64'
+        env:
+          KEYSTORE_BASE64: ${{ github.ref_type == 'tag' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          NSGO_KEYSTORE_PASSWORD: ${{ github.ref_type == 'tag' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          NSGO_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.ANDROID_KEY_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [[ -n "$KEYSTORE_BASE64" ]]; then
+            umask 077
+            export ANDROID_KEYSTORE="$RUNNER_TEMP/android.keystore"
+            trap 'rm -f "$ANDROID_KEYSTORE"' EXIT
+            printf %s "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE"
+            unset KEYSTORE_BASE64
+          else
+            echo '::notice::Preview APK only, not included in GitHub Release.'
+          fi
+          scripts/client-package.sh android_arm64
+      - uses: actions/upload-artifact@v7
+        if: hashFiles('release-assets/*') != ''
+        with:
+          name: client-${{ matrix.target }}
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: hashFiles('native/dist/preview/*.apk') != ''
+        with:
+          name: android-preview-debug
+          path: native/dist/preview/*.apk
+          retention-days: 7
+
+  release:
+    needs: [verify, clients]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: client-*
+          merge-multiple: true
+          path: release-assets
+      - name: Require all desktop installers and checksum staged apps
+        working-directory: release-assets
+        run: |
+          for suffix in linux-x64.deb windows-x64-setup.exe macos-universal.dmg; do
+            test -s "smarticky-client-$suffix"
+          done
+          sha256sum smarticky-client-* > client-checksums.txt
+      - name: Replace embedded web assets with tested build
+        run: rm -rf web/static/app
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-app
+          path: web/static/app
+      - name: Verify embedded assets match the tag
+        run: test -z "$(git status --porcelain -- web/static/app)" || (git status --short -- web/static/app; exit 1)
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: v2.20.7
+          args: release --clean ${{ github.ref_type != 'tag' && '--snapshot' || '' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server-archives
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/server-checksums.txt
+          if-no-files-found: error
+          retention-days: 7

@@ -1,4 +1,5 @@
 import { get, writable } from "svelte/store";
+import { notify } from "./dialogs";
 import { apiFetch } from "../api/client";
 import type { Note, ProtectionMode } from "../api/types";
 import type { CalendarTimeBasis } from "../calendar/noteCalendar";
@@ -59,6 +60,7 @@ interface NotesState {
   tagBrowserOpen: boolean;
   search: string;
   searchFilters: NoteSearchFilters;
+  opening: boolean;
   loading: boolean;
   calendarLoading: boolean;
   error: string;
@@ -101,7 +103,7 @@ function queryFor(
   options: { includeDateFilters?: boolean } = {},
 ): string {
   const includeDateFilters = options.includeDateFilters ?? true;
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ view: "summary" });
   if (state.filter === "starred") params.set("starred", "true");
   if (state.filter === "trash") params.set("trash", "true");
   if (state.filter === "all" && state.folderID) {
@@ -134,6 +136,7 @@ function queryFor(
 }
 
 export function createNotesStore() {
+  let pending: AbortController | undefined;
   let loadSequence = 0;
   let calendarLoadSequence = 0;
   const { subscribe, update } = writable<NotesState>({
@@ -148,11 +151,28 @@ export function createNotesStore() {
     tagBrowserOpen: false,
     search: "",
     searchFilters: { ...emptySearchFilters },
+    opening: false,
     loading: false,
     calendarLoading: false,
     error: "",
     calendarError: "",
   });
+
+  function cancelOpen() {
+    if (!pending) return;
+    pending.abort();
+    pending = undefined;
+    update((state) => ({ ...state, opening: false }));
+  }
+
+  function updateList(notes: Note[], updated: Note) {
+    return notes.map((note) => {
+      if (note.id !== updated.id) return note;
+      const preview = updated.protection_mode === "none" ? updated.content.slice(0, 384) : "";
+      return { ...note, ...updated, tags: updated.tags ?? note.tags, preview, content: "",
+        content_redacted: updated.protection_mode !== "none", encrypted_content: undefined };
+    });
+  }
 
   function applyUpdatedNote(updated: Note): void {
     update((current) => ({
@@ -165,25 +185,19 @@ export function createNotesStore() {
               tags: updated.tags ?? current.selected.tags,
             }
           : current.selected,
-      notes: current.notes.map((note) =>
-        note.id === updated.id
-          ? { ...note, ...updated, tags: updated.tags ?? note.tags }
-          : note,
-      ),
-      calendarNotes: current.calendarNotes.map((note) =>
-        note.id === updated.id
-          ? { ...note, ...updated, tags: updated.tags ?? note.tags }
-          : note,
-      ),
+      notes: updateList(current.notes, updated),
+      calendarNotes: updateList(current.calendarNotes, updated),
     }));
   }
 
   async function updateNote(
     noteId: string,
     fields: NoteProtectionUpdateFields,
+    revision?: string,
   ): Promise<Note> {
     const updated = await apiFetch<Note>(`/notes/${noteId}`, {
       method: "PUT",
+      headers: revision ? { "X-Note-Revision": revision } : undefined,
       body: JSON.stringify(fields),
     });
     applyUpdatedNote(updated);
@@ -207,10 +221,6 @@ export function createNotesStore() {
       update((current) => ({
         ...current,
         notes,
-        selected: current.selected
-          ? notes.find((note) => note.id === current.selected?.id) ||
-            current.selected
-          : null,
         loading: false,
         error: "",
       }));
@@ -284,6 +294,7 @@ export function createNotesStore() {
       await loadNotesAndCalendar();
     },
     async create(folderID?: string | null) {
+      cancelOpen();
       const state = get({ subscribe });
       const context = resolveNewNoteContext(
         state.filter,
@@ -305,10 +316,32 @@ export function createNotesStore() {
       }));
       await loadNotesAndCalendar();
     },
-    select(note: Note) {
+    async select(note: Note) {
+      cancelOpen();
+      if (get({ subscribe }).selected?.id === note.id) return;
+      if (note.preview !== undefined) {
+        const controller = pending = new AbortController();
+        update((state) => ({ ...state, opening: true }));
+        try {
+          const detail = await apiFetch<Note>(`/notes/${note.id}`, { signal: controller.signal });
+          if (controller.signal.aborted) return;
+          if (detail.id !== note.id || detail.preview !== undefined) throw new Error("Invalid detail");
+          note = detail;
+        } catch {
+          if (!controller.signal.aborted) notify(t("quickOpenFailed"), "error");
+          return;
+        } finally {
+          if (pending === controller) {
+            pending = undefined;
+            update((state) => ({ ...state, opening: false }));
+          }
+        }
+      }
       update((state) => ({ ...state, selected: note, newNoteID: null }));
     },
     async openFromWorkspace(note: Note, focusBody = false) {
+      cancelOpen();
+      if (note.preview !== undefined) throw new Error("Expected a complete note");
       const state = get({ subscribe });
       const inCurrentList = !state.loading && !state.error && state.filter !== "trash" && state.notes.some((item) => item.id === note.id);
       update((current) => ({
@@ -328,9 +361,11 @@ export function createNotesStore() {
       if (!inCurrentList) await loadNotesAndCalendar();
     },
     clearSelection() {
+      cancelOpen();
       update((state) => ({ ...state, selected: null, newNoteID: null }));
     },
     async setFilter(filter: NoteFilter) {
+      cancelOpen();
       update((state) => ({
         ...state,
         workspaceView: "notes",
@@ -344,6 +379,7 @@ export function createNotesStore() {
       await loadNotesAndCalendar();
     },
     async setFolder(folderID: string | null) {
+      cancelOpen();
       update((state) => ({
         ...state,
         workspaceView: "notes",
@@ -357,6 +393,7 @@ export function createNotesStore() {
       await loadNotesAndCalendar();
     },
     showFolderBrowser(options: { preserveContext?: boolean } = {}) {
+      cancelOpen();
       update((state) => ({
         ...state,
         workspaceView: "notes",
@@ -366,6 +403,7 @@ export function createNotesStore() {
       }));
     },
     showTagBrowser() {
+      cancelOpen();
       update((state) => ({
         ...state,
         workspaceView: "notes",
@@ -381,6 +419,7 @@ export function createNotesStore() {
       }));
     },
     async setTagFilter(tags: string[]) {
+      cancelOpen();
       update((state) => ({
         ...state,
         workspaceView: "notes",
@@ -399,6 +438,7 @@ export function createNotesStore() {
       await loadNotesAndCalendar();
     },
     async setWorkspaceView(view: WorkspaceView) {
+      cancelOpen();
       update((state) => ({
         ...state,
         workspaceView: view,
@@ -408,6 +448,7 @@ export function createNotesStore() {
       if (view === "index") await load();
     },
     async setSearch(search: string) {
+      cancelOpen();
       update((state) => ({
         ...state,
         search,
@@ -417,6 +458,7 @@ export function createNotesStore() {
       await loadNotesAndCalendar();
     },
     async setSearchFilters(fields: Partial<NoteSearchFilters>) {
+      cancelOpen();
       update((state) => ({
         ...state,
         searchFilters: {
@@ -428,6 +470,7 @@ export function createNotesStore() {
       await loadNotesAndCalendar();
     },
     async setCalendarDateFilter(date: string, basis: CalendarTimeBasis) {
+      cancelOpen();
       update((state) => ({
         ...state,
         folderBrowserOpen: false,
@@ -445,6 +488,7 @@ export function createNotesStore() {
       await loadNotesAndCalendar();
     },
     async clearCalendarDateFilter() {
+      cancelOpen();
       update((state) => ({
         ...state,
         searchFilters: {
@@ -458,6 +502,7 @@ export function createNotesStore() {
       await loadNotesAndCalendar();
     },
     async clearSearchFilters() {
+      cancelOpen();
       update((state) => ({
         ...state,
         search: "",
@@ -495,7 +540,7 @@ export function createNotesStore() {
       const state = get({ subscribe });
       if (state.selected?.id === noteId) return state.selected;
       const listed = state.notes.find((note) => note.id === noteId);
-      if (listed) return listed;
+      if (listed && listed.preview === undefined) return listed;
       return apiFetch<Note>(`/notes/${noteId}`);
     },
     updateNote,
@@ -533,13 +578,12 @@ export function createNotesStore() {
       update((state) => ({
         ...state,
         selected: note,
-        notes: state.notes.map((item) => (item.id === note.id ? note : item)),
-        calendarNotes: state.calendarNotes.map((item) =>
-          item.id === note.id ? note : item,
-        ),
+        notes: updateList(state.notes, note),
+        calendarNotes: updateList(state.calendarNotes, note),
       }));
     },
     async deletePermanent(noteId: string) {
+      cancelOpen();
       await apiFetch<void>(`/notes/${noteId}`, { method: "DELETE" });
       update((state) => ({
         ...state,
@@ -549,6 +593,7 @@ export function createNotesStore() {
       }));
     },
     async emptyTrash() {
+      cancelOpen();
       const state = get({ subscribe });
       const trashNoteIds = new Set(
         state.notes.filter((note) => note.is_deleted).map((note) => note.id),

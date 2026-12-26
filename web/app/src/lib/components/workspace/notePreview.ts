@@ -7,13 +7,13 @@ export function previewLocked(note: PreviewProtection): boolean {
 }
 
 export function notePreview(
-  note: Pick<Note, "content"> & PreviewProtection,
+  note: Pick<Note, "content" | "preview"> & PreviewProtection,
   labels: { empty: string; locked: string },
   search = "",
 ): string {
   if (previewLocked(note)) return labels.locked;
 
-  const plainText = (note.content ?? "")
+  const plainText = (note.preview ?? note.content ?? "")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\\([[\]])/g, "$1")

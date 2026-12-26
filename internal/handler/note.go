@@ -3,14 +3,17 @@ package handler
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"smarticky/ent"
 	"smarticky/ent/attachment"
@@ -24,6 +27,7 @@ import (
 	notesvc "smarticky/internal/notes"
 	searchsvc "smarticky/internal/search"
 
+	"entgo.io/ent/dialect/sql"
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
@@ -84,6 +88,7 @@ func verifyPassword(password, storedHash string) (bool, error) {
 }
 
 type NoteResponse struct {
+	Revision         string     `json:"revision,omitempty"`
 	ID               uuid.UUID  `json:"id"`
 	Title            string     `json:"title"`
 	DailyDate        *string    `json:"daily_date,omitempty"`
@@ -105,10 +110,26 @@ type NoteResponse struct {
 
 type NoteWithTagsResponse struct {
 	NoteResponse
-	Tags []*ent.Tag `json:"tags"`
+	Tags    []*ent.Tag `json:"tags"`
+	Preview *string    `json:"preview,omitempty"`
 }
 
+// A body revision excludes unrelated metadata (e.g. starring a note) so an
+// open web editor can reject a concurrent native edit without false conflicts.
+func bodyRevision(n *ent.Note) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "%d:%s", len(n.Title), n.Title)
+	h.Write([]byte(n.Content))
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
 func noteToResponse(n *ent.Note, revealContent bool) NoteResponse {
+	out := listResponse(n, revealContent)
+	if n.ProtectionMode == note.ProtectionModeNone {
+		out.Revision = bodyRevision(n)
+	}
+	return out
+}
+func listResponse(n *ent.Note, revealContent bool) NoteResponse {
 	content := n.Content
 	redacted := false
 	if !revealContent {
@@ -333,9 +354,27 @@ func (h *Handler) ListNotes(c echo.Context) error {
 
 	// Bound both the note and eager tag IN lists on large libraries. Keep the
 	// order from the updated-at index or search engine across batch boundaries.
+	summary := c.QueryParam("view") == "summary"
+	var match *regexp.Regexp
+	if summary && searchText != "" {
+		match, _ = regexp.Compile("(?i)" + regexp.QuoteMeta(searchText))
+	}
 	response := make([]NoteWithTagsResponse, 0, len(orderedIDs))
 	for ids := range slices.Chunk(orderedIDs, 512) {
-		rows, err := query.Clone().Where(note.IDIn(ids...)).WithTags().All(ctx)
+		batch := query.Clone().Where(note.IDIn(ids...)).WithTags()
+		if summary {
+			// Never read ciphertext into the list projection. Search needs context even
+			// when the match occurs beyond the first paragraph.
+			batch.Select(note.FieldID, note.FieldTitle, note.FieldDailyDate, note.FieldProtectionMode, note.FieldColor, note.FieldIsDeleted, note.FieldIsStarred, note.FieldFolderID, note.FieldCreatedAt, note.FieldUpdatedAt)
+			batch.Where(func(s *sql.Selector) {
+				expr := "substr(content, 1, 192)"
+				if match != nil {
+					expr = "content"
+				}
+				s.AppendSelectExprAs(sql.Expr("CASE WHEN protection_mode = 'none' THEN "+expr+" END"), note.FieldContent)
+			})
+		}
+		rows, err := batch.All(ctx)
 		if err != nil {
 			return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		}
@@ -345,7 +384,21 @@ func (h *Handler) ListNotes(c echo.Context) error {
 		}
 		for _, id := range ids {
 			if row := byID[id]; row != nil {
-				response = append(response, NoteWithTagsResponse{NoteResponse: noteToResponse(row, false), Tags: row.Edges.Tags})
+				item := NoteWithTagsResponse{NoteResponse: listResponse(row, false), Tags: row.Edges.Tags}
+				if summary {
+					excerpt := item.Content
+					if match != nil {
+						text := []rune(excerpt)
+						start := 0
+						if loc := match.FindStringIndex(excerpt); loc != nil {
+							start = max(0, utf8.RuneCountInString(excerpt[:loc[0]])-32)
+						}
+						excerpt = string(text[start:min(len(text), start+192)])
+					}
+					item.Content = ""
+					item.Preview = &excerpt
+				}
+				response = append(response, item)
 			}
 		}
 	}
@@ -520,6 +573,9 @@ func (h *Handler) UpdateNote(c echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": err.Error()})
 	}
 
+	if base := c.Request().Header.Get("X-Note-Revision"); base != "" && (n.IsDeleted || n.ProtectionMode != note.ProtectionModeNone || base != bodyRevision(n)) {
+		return c.JSON(http.StatusConflict, map[string]string{"error": "note changed on another device"})
+	}
 	// 更新笔记
 	update := n.Update().SetUpdatedAt(time.Now())
 
