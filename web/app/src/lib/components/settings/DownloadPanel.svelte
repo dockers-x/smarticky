@@ -6,6 +6,7 @@
     { name: "Linux", format: "x86-64 · DEB", file: "linux-x64.deb" },
     { name: "Windows", format: "x64 · Setup.exe", file: "windows-x64-setup.exe" },
     { name: "macOS", format: "Apple Silicon + Intel · DMG", file: "macos-universal.dmg" },
+    { name: "Android", format: "ARM64 · APK", file: "android-arm64.apk" },
   ];
   const origin = window.location.origin;
   $: zh = $preferencesStore.language === "zh";
@@ -16,16 +17,15 @@
   <p>{zh ? "不登录也能记录。笔记先保存在本机，连接后自动双向同步普通笔记的标题和正文。" : "Write offline without an account. Connect to sync titles and text of unprotected notes in both directions."}</p>
   {#each packages as pkg}
     <a href={`${releases}/download/smarticky-client-${pkg.file}`}>
-      <Monitor size={21} aria-hidden="true" />
+      {#if pkg.name === "Android"}
+        <Smartphone size={21} aria-hidden="true" />
+      {:else}
+        <Monitor size={21} aria-hidden="true" />
+      {/if}
       <span>{pkg.name}<small>{pkg.format}</small></span>
       <ArrowUpRight size={18} aria-hidden="true" />
     </a>
   {/each}
-  <a href={releases} target="_blank" rel="noopener noreferrer">
-    <Smartphone size={21} aria-hidden="true" />
-    <span>Android<small>{zh ? "前往发布页查看签名 APK；也可用手机浏览器访问本站" : "Check releases for a signed APK or use the mobile web app"}</small></span>
-    <ArrowUpRight size={18} aria-hidden="true" />
-  </a>
   <h3>{zh ? "连接当前服务器" : "Connect to this server"}</h3>
   <code>{origin}</code>
   <p>{zh ? "在客户端的「同步」中输入服务器地址。跨设备连接需要 HTTPS。" : "Enter this address under Sync. Remote connections require HTTPS."}</p>

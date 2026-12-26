@@ -4,7 +4,7 @@ Smarticky Notes 是一个自托管便签和轻量知识库，适合把零散想�
 
 ## 原生客户端与移动端
 
-在 Web 设置中打开「客户端下载」，或到 [Releases](https://github.com/dockers-x/smarticky/releases/latest) 找 `smarticky-client-` 开头的安装包。Linux x64 提供 DEB、Windows x64 提供 Setup.exe、macOS 提供通用 DMG；Android ARM64 正式 APK 需要发布签名，iOS 继续使用移动 Web。服务端压缩包不是桌面客户端。
+在 Web 设置中打开「客户端下载」，或到 [Releases](https://github.com/dockers-x/smarticky/releases/latest) 找 `smarticky-client-` 开头的安装包。Linux x64 提供 DEB、Windows x64 提供 Setup.exe、macOS 提供通用 DMG；Android ARM64 提供[签名 APK](https://github.com/dockers-x/smarticky/releases/latest/download/smarticky-client-android-arm64.apk)，iOS 继续使用移动 Web。服务端压缩包不是桌面客户端。
 
 原生客户端无需注册即可在本机写作和搜索。连接自己的 HTTPS 服务器后，自动双向同步普通笔记的标题和正文，冲突保留本机副本。目前不会同步删除、受保护笔记和附件文件，本机数据库未加密。详见[同步范围、安装包构建及发布](native/README.md)。
 

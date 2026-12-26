@@ -16,3 +16,9 @@ web/app/.vite/
 /native/.nsgo/
 /dist/
 /release-assets/
+
+# Local signing credentials
+*.keystore
+*.jks
+*.p12
+*.pass
