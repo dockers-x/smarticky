@@ -95,7 +95,10 @@ jobs:
           apk=release-assets/smarticky-client-android-arm64.apk
           "$tools" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/signers.txt"
           expected=331f0e720d071548495b7a0999142632dd6c8444753c1d6f4c5a1c77a1f0a6b2
-          grep -Fxi "Signer #1 certificate SHA-256 digest: $expected" "$RUNNER_TEMP/signers.txt"
+          # SDK releases label this either "Signer #1" or "V2 Signer:".
+          grep -Fx "Number of signers: 1" "$RUNNER_TEMP/signers.txt"
+          actual=$(awk '/ certificate SHA-256 digest: / {print tolower($NF)}' "$RUNNER_TEMP/signers.txt" | sort -u)
+          test "$actual" = "$expected"
           "$(dirname "$tools")/aapt" dump badging "$apk" | grep -F "package: name='com.smarticky.notes'"
       - uses: actions/upload-artifact@v7
         if: hashFiles('release-assets/*') != ''
