@@ -10,7 +10,7 @@ if [[ ${GITHUB_REF:-} == refs/tags/* && $GITHUB_REF != "refs/tags/v$version" ]];
 fi
 out="$PWD/dist/$target"
 stage=../release-assets
-flags=()
+flags=(-release -installers)
 case "$target" in
   linux_x64) suffix=linux-x64.deb ;;
   windows_x64) suffix=windows-x64-setup.exe ;;
@@ -32,13 +32,21 @@ esac
 mkdir -p "$stage"
 dest="$stage/smarticky-client-$suffix"
 rm -f "$dest"
-"${NSGO:-nsgo}" build -target "$target" -output "$out" -release -installers "${flags[@]}" .
+"${NSGO:-nsgo}" build -target "$target" -output "$out" "${flags[@]}" .
 file="$out/releases/smarticky-notes-$version-$suffix"
 test -s "$file"
 case "$target" in
   linux_x64) ar t "$file" | grep -q '^data.tar' ;;
   windows_x64) test "$(head -c2 "$file")" = MZ ;;
-  macos_universal) hdiutil verify "$file" ;;
+  macos_universal)
+    hdiutil verify "$file"
+    mount=$(mktemp -d)
+    trap 'hdiutil detach "$mount" || rmdir "$mount"' EXIT
+    hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$file"
+    app="$mount/Smarticky Notes.app"
+    codesign --verify --verbose "$app"
+    bin=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")
+    lipo "$app/Contents/MacOS/$bin" -verify_arch x86_64 arm64 ;;
   android_arm64) python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); sys.exit(z.testzip() is not None or not {"AndroidManifest.xml","classes.dex"}.issubset(z.namelist()))' "$file" ;;
 esac
 cp "$file" "$dest"

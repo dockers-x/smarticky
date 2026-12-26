@@ -34,6 +34,6 @@ mise exec -- goreleaser release --clean --snapshot  # 仅演练服务端六种�
 ## GitHub Actions
 
 1. 修改 `native/nsgo.yaml` 的 `version` 和递增的 `build_number`，同步更新 Web 版本并提交 `npm run build` 生成的静态资源。
-2. 在 Release 工作流选择普通分支手动运行，测试前后端、真实双库同步、ARMv7 搜索和四个客户端目标，仅生成 Actions artifacts。DMG 在 macOS runner 制作并验证。Android 预览件单独保留 7 天。
+2. 在 Release 工作流选择普通分支手动运行，测试前后端、真实双库同步、ARMv7 搜索和四个客户端目标，仅生成 Actions artifacts。DEB 需要 GTK 4.14 或更新版本。DMG 在 macOS runner 制作并挂载验证签名和双架构。Android 预览件单独保留 7 天。
 3. 发布 Android 前由维护者配置 Actions secrets：`ANDROID_KEYSTORE_BASE64`（keystore 文件的 Base64）、`ANDROID_KEYSTORE_PASSWORD`，按需配置 `ANDROID_KEY_ALIAS` 和 `ANDROID_KEY_PASSWORD`。不要提交密钥。未配置密钥时正式 Release 不含 APK。
 4. 推送与 manifest 一致的 `vX.Y.Z` 标签。通过测试后 GoReleaser 将六种服务端归档、客户端安装包和两份 SHA-256 清单上传为 GitHub Release **草稿**。检查安装与升级后再公开。注意：原有 Docker 工作流也会在标签推送时发布镜像，不等待草稿公开。

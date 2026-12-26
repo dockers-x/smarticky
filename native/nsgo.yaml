@@ -7,3 +7,5 @@ build:
   output: dist
 linux:
   packages: [deb]
+  depends:
+    deb: ["libgtk-4-1 (>= 4.14)"]
